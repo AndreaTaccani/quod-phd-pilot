@@ -48,7 +48,11 @@ function projectsView() {
       const nested=sections.map(section=>'<section class="project-section" data-project-section="'+e(section.id)+'"><div class="project-section-head"><h3>'+e(section.title)+'</h3>'+
         '<div class="inline wrap-inline">'+button('Add action','section-action',section.id,'ghost','plus')+edit('projectSections',section)+'</div></div>'+
         projectTaskList(groups.get(section)||[])+'</section>').join('');
-      return panel(project.title,txt(project.outcome,'format muted')+'<div class="inline wrap-inline compact">'+badge(project.status||'Planned')+
+      const restart=[...state.logs].reverse().find(log=>log.restartProject===project.id && log.restartNote);
+      const resume=restart?'<section class="project-restart"><h3>Resume this project</h3>'+txt(restart.restartNote,'format')+
+        txt([displayDate(restart.date),restart.title].filter(Boolean).join(' · '),'meta')+
+        '<div class="inline wrap-inline">'+external('Open source',restart.restartUrl)+button('Plan next block','resume-project',restart.id,'secondary','calendar')+'</div></section>':'';
+      return panel(project.title,resume+txt(project.outcome,'format muted')+'<div class="inline wrap-inline compact">'+badge(project.status||'Planned')+
         button('Add section','project-section',project.id,'secondary','plus')+button('Add milestone','project-milestone',project.id,'secondary','plus')+button('Add action','project-action',project.id,'secondary','plus')+'</div>'+
         (milestones.length?'<div class="compact">'+milestones.map(m=>listRow(m.title,txt([m.status,displayDate(m.date)].filter(Boolean).join(' · '),'meta'),edit('milestones',m))).join('')+'</div>':'')+
         nested+projectTaskList(groups.get(project)||[],sections.length?'Unsectioned actions':'Actions'),

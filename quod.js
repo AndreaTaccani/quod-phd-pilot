@@ -38,7 +38,7 @@ function checkSlotFit(t) {
   const kind=taskKind(t);
   if(researchBlock(t)){
     if(!Number.isInteger(Number(t.minutes))||Number(t.minutes)<1) throw Error('Enter the number of minutes for this research or reading block.');
-    if(kind==='deep' && !t.firstBlock) checkGoalPlan(t);
+    if(kind==='deep' && !t.firstBlock && !t.quickPlanned) checkGoalPlan(t);
   } else if(kind!=='small') throw Error('Use a maintenance task for teaching, service, or personal work.');
   else if(!num(t.minutes)||num(t.minutes)>smallLimit) throw Error('A maintenance task fits an action of '+smallLimit+' minutes or less.');
 }

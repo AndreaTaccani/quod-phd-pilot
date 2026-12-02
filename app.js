@@ -233,7 +233,7 @@ function nav() {
     '</nav><div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+ (stored ? (window.quodAccount?'Private account':'Private · saved on this device') : 'Changes need a backup')+'</span></div></aside>';
 }
 function header() {
-  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><span>My workspace</span>'+glyph('chevron')+'<strong>'+e(pageNames[active])+'</strong></div><div class="top-actions"><time class="top-date" datetime="'+today()+'">'+e(displayDate(today(),{weekday:'short',month:'short',day:'numeric'}))+'</time>'+button('Quick add','quick','','primary','plus')+'</div></header>';
+  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><span>My workspace</span>'+glyph('chevron')+'<strong>'+e(pageNames[active])+'</strong></div><div class="top-actions"><time class="top-date" datetime="'+today()+'">'+e(displayDate(today(),{weekday:'short',month:'short',day:'numeric'}))+'</time>'+button('Capture','quick-capture','','primary','plus')+button('Quick add','quick','','secondary')+'</div></header>';
 }
 function heading(title, subtitle, action='', kicker='') {
   return '<header class="page-head"><div>'+(kicker?'<p class="eyebrow date-heading">'+e(kicker)+'</p>':'')+'<h1 tabindex="-1">'+e(title)+'</h1>'+txt(subtitle,'')+'</div>'+action+'</header>';
@@ -312,7 +312,7 @@ function dash() {
     (next?button(state.focus.status==='idle'?'Start this focus':'Open focus timer','start-planned',next.id,'secondary','play')+button('Get unstuck','friction',next.id,'ghost','leaf'):
       firstFree?button(firstFree==='deep'?'Add research block':'Add a small task','new-slot',firstFree,'secondary','plus'):button('See what you finished','page','log','secondary','check'))+'</div></section>')+
     '<div class="grid dashboard-grid">'+panel('Today’s plan',slotRows()+decisionDrawer()+'<div class="section-rule"></div>'+
-    '<div class="inline wrap-inline">'+button('Open Horizon','all-tasks','','ghost','map')+button('Quick capture','quick-capture','','ghost','plus')+(state.support.pilot?button('Pilot week','pilot-week','','ghost','calendar'):'')+'</div>',
+    '<div class="inline wrap-inline">'+button('Open Horizon','all-tasks','','ghost','map')+(state.support.pilot?button('Pilot week','pilot-week','','ghost','calendar'):'')+'</div>',
     {description:researchPlanSummary(todayTasks,budget)})+
     '<div class="stack">'+timerPanel()+'<section class="panel warm shutdown-card"><span class="soft-icon">'+glyph('moon')+'</span><div><h3>'+ (finished?'Day closed':'Daily shutdown')+'</h3><p class="meta">'+ (finished?'Your next step is saved.': e(state.settings.shutdown)+' · Make a plan to return')+'</p></div>'+button(finished?'Review':'Close day','shutdown','','secondary')+'</section>'+workHoursPanel()+'</div></div>'+
     '<div class="section-gap">'+finishFeed()+'</div>';
@@ -509,7 +509,7 @@ function logView() {
     panel(logFilter==='CV'?'Academic CV':'Progress history',items.map(item=>listRow(item.title,'<div class="task-meta">'+badge(item.kind,item.kind==='Negative result'?'wait':'')+
       '<time class="meta">'+e(displayDate(item.date,{month:'short',day:'numeric',year:'numeric'}))+'</time>'+
       (item.minutes?'<span class="meta">'+e(minutesLabel(item.minutes))+'</span>':'')+(item.words?'<span class="meta">'+e(item.words)+' words</span>':'')+(item.private?badge('Private','neutral'):'')+
-      '</div>'+txt(item.details,'format small'),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
+      '</div>'+txt(item.details,'format small')+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button('Plan next block','resume-project',item.id,'ghost','calendar'):''),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
 }
 function focusView() {
   const words=state.logs.filter(item=>item.kind==='Writing');
@@ -1423,6 +1423,7 @@ document.addEventListener('submit',async event=>{
 });
 document.addEventListener('input',event=>{
   const input=event.target;
+  if(input.name==='idea'&&input.closest('[data-form="fast-capture"]')) updateCapturePreview(input.form);
   if(input.name==='horizonSearch'&&input.closest('#workspace')){
     horizonQuery=input.value;
     taskPages.actions=0;
@@ -1614,6 +1615,10 @@ document.addEventListener('click',event=>{
 });
 modal.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 document.addEventListener('keydown',event=>{
+  if(event.key.toLowerCase()==='c'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&!event.repeat&&!modal.open&&
+    !event.target.closest('input,textarea,select,[contenteditable="true"]')){
+    event.preventDefault();captureDialog();return;
+  }
   if(event.key==='Escape'&&!modal.open) {
     if(researchLock&&!shieldOn()&&!state.support.incubation) supportActions['exit-research']();
     else if(quiet&&!shieldOn()) actions.quiet();

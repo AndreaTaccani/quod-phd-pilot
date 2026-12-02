@@ -25,3 +25,7 @@
 .first-block button{justify-self:start}
 .login-links{justify-content:space-between}
 .login-links .btn{font-size:.85rem}
+
+.project-restart{padding:1rem;margin:.5rem 0 1rem;border-left:3px solid #799782;background:#f3f6f1}
+.project-restart h3{margin:0}
+@media(max-width:600px){.top-actions{gap:.3rem}.top-actions .btn{padding:.45rem .55rem}.top-actions .top-date{display:none}}
