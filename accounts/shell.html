@@ -7,9 +7,9 @@
       <button class="btn primary" type="button" id="google-login" hidden>Continue with Google</button>
       <label class="field">Email address<input required type="email" name="email" autocomplete="email"></label>
       <label class="field">Password<input type="password" name="password" autocomplete="current-password"></label>
-      <button class="btn secondary" type="submit">Sign in with email</button>
-      <div class="login-links"><button class="btn ghost" type="submit" value="signup">Create account</button>
-      <button class="btn ghost" type="submit" value="link">Send sign-in link</button></div>
+      <button id="email-submit" class="btn secondary" type="submit">Sign in with email</button>
+      <div class="login-links"><button class="btn ghost" type="button" id="toggle-signup">Create account</button>
+      <button class="btn ghost" id="email-link" type="submit" value="link">Send sign-in link</button></div>
     </form>
     <button type="button" class="btn secondary" id="retry-open" hidden>Try again</button>
   </div>

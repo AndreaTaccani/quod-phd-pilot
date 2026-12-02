@@ -115,9 +115,22 @@ client.auth.onAuthStateChange((event,session)=>{
 const redirectTo=location.origin+location.pathname;
 const message=el('gate-message');
 const password=form.elements.password;
+let creatingAccount=false;
+el('toggle-signup').onclick=()=>{
+  creatingAccount=!creatingAccount;
+  el('gate-heading').textContent=creatingAccount?'Create your Quod account':'Sign in to Quod';
+  message.textContent=creatingAccount?'Choose a password with at least eight characters.':'Open your saved workspace.';
+  el('email-submit').textContent=creatingAccount?'Create account':'Sign in with email';
+  el('toggle-signup').textContent=creatingAccount?'Back to sign in':'Create account';
+  el('email-link').hidden=creatingAccount;
+  password.autocomplete=creatingAccount?'new-password':'current-password';
+  password.minLength=creatingAccount?8:0;
+  password.value='';
+  form.elements.email.focus();
+};
 form.addEventListener('submit',async event=>{
   event.preventDefault();
-  const mode=event.submitter?.value||'signin';
+  const mode=event.submitter?.value==='link'?'link':creatingAccount?'signup':'signin';
   const email=form.elements.email.value.trim();
   if(mode!=='link' && !password.value){password.focus();message.textContent='Enter your password.';return;}
   if(mode==='signup' && password.value.length<8){message.textContent='Choose a password with at least eight characters.';return;}
