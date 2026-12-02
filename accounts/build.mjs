@@ -13,7 +13,7 @@ if ((!localTest && endpoint.protocol!=='https:') || endpoint.username || endpoin
 }
 const files=new Map();
 const read=name=>fs.readFile(path.join(root,name),'utf8');
-for(const name of ['app.html','app.js','app.css','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
+for(const name of ['app.html','app.js','app.css','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
   files.set(name,await fs.readFile(path.join(root,name)));
 }
 const templates=await read('accounts/shell.html');
@@ -32,6 +32,7 @@ files.set('account-config.js','window.quodConfig='+JSON.stringify({url:endpoint.
 for(const name of ['index.html','welcome.html']){
   files.set(name,files.get(name).toString().replace('>Open Quod<','>Sign in<')
     .replace('Quod saves your plan, notes, and research log in your browser.', 'Sign in to save your projects, notes, and research log to your private account and open them on another device.')
+    .replace('</footer>', '<a href="./privacy">Privacy policy</a></footer>')
     .replace('Workspace data stays in your browser','Private account with cloud saving'));
 }
 const hash=createHash('sha256');
