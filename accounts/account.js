@@ -116,7 +116,11 @@ form.addEventListener('submit',async event=>{
     const {error}=await client.auth.signInWithOtp({email:form.elements.email.value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});
     if(error) throw error;
     el('gate-message').textContent='Check your inbox and open the sign-in link in this browser. You can request a fresh link if it expires.';
-  }catch{el('gate-message').textContent='Quod could not send the link. Check your connection and email address, then try again in a minute.';}
+  }catch(error){
+    el('gate-message').textContent=error?.status===429
+      ? 'Too many sign-in requests. Check your inbox for the last link and open it in the browser where you requested it. Wait before requesting another.'
+      : 'Quod could not send the link. Check your connection and email address, then try again in a minute.';
+  }
   finally{submit.disabled=false;}
 });
 el('retry-open').onclick=()=>location.reload();
