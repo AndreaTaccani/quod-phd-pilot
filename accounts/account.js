@@ -83,7 +83,7 @@ async function enter(session){
       else el('workspace').after(bar);
     },onSave:schedule,onSaveFailure:()=>status('Changes need a backup. Download your workspace from Account.')};
     await loadWorkspace();
-    if(!sync.local && !new URLSearchParams(location.search).has('pilot') && !document.querySelector('#modal[open]')) menu.showModal();
+    sync.applyCloud=window.quodApplyCloud;
     if(sync.local && !sync.conflict && window.quodDeviceSaved()) sync.sync();
     let lastCheck=Date.now();
     setInterval(()=>{
@@ -102,7 +102,7 @@ async function start(){
   const {data,error}=await client.auth.getSession();
   // The SDK exchanges the emailed PKCE code before resolving session initialization.
   if(error || !data.session){
-    showGate('Sign in to Quod',error?'Your link could not be opened. Request a fresh link in this browser.':'Sign in with your email and password. If you haven’t set a password, use a sign-in link once.',true);
+    showGate('Sign in to Quod',error?'Your link could not be opened. Request a fresh link in this browser.':'Open your saved workspace.',true);
     return;
   }
   await enter(data.session);

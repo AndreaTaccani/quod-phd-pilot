@@ -287,6 +287,14 @@ function timerPanel(full=false) {
     iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus',running?'pause':'start','','primary',running?'pause':'play')+
     (f.status==='idle' ? (isBreak?button('Skip break','skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+'</div></section>';
 }
+function firstBlockForm() {
+  const minutes=Math.max(1,Math.min(30,researchBudget(today())||30));
+  return '<section class="panel first-block"><h2>Plan your first research block</h2><form data-form="first-block">'+
+    field('What do you want to finish?','title','',{required:true,placeholder:'Summarize one section of a paper'})+
+    '<div class="first-block-options">'+field('How many minutes?','minutes',minutes,{type:'number',min:1,max:1440,required:true})+
+    field('Work date','date',today(),{type:'date',min:today(),required:true})+'</div>'+
+    '<p role="alert" data-error hidden></p><button class="btn primary" type="submit">Add to my plan</button></form></section>';
+}
 function dash() {
   if(zoom==='week') return weekView();
   if(zoom!=='day') return planningZoom();
@@ -295,11 +303,14 @@ function dash() {
   const budget=researchBudget(today());
   const firstFree=plannedResearchMinutes(todayTasks)<budget?'deep':todayTasks.filter(t=>!researchBlock(t)).length<maintenanceLimit?'small':'';
   const finished=state.logs.some(item=>item.kind==='Shutdown'&&item.date===today());
-  return heading(state.settings.name?'Welcome, '+state.settings.name+'.':'Today','Make room for the work that matters.', '',displayDate(today(),{weekday:'long',month:'long',day:'numeric'}))+zoomButtons()+
+  const firstBlock=!exampleWorkspace && !collections.some(key=>state[key].length) && !state.rest.length;
+  const date=displayDate(today(),{weekday:'long',month:'long',day:'numeric'});
+  return '<header class="page-head day-heading"><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1>'+zoomButtons()+'</header>'+
+    (firstBlock?firstBlockForm():
     '<section class="hero"><div class="hero-content"><p class="eyebrow">'+glyph('leaf')+' Daily focus</p><h2>Finish the work that matters.</h2><p>'+
     (next?'Next step · '+e(next.title):firstFree?'Choose the work you want to make room for.':'Today’s plan is complete.')+'</p>'+
     (next?button(state.focus.status==='idle'?'Start this focus':'Open focus timer','start-planned',next.id,'secondary','play')+button('Get unstuck','friction',next.id,'ghost','leaf'):
-      firstFree?button(firstFree==='deep'?'Add research block':'Add a small task','new-slot',firstFree,'secondary','plus'):button('See what you finished','page','log','secondary','check'))+'</div></section>'+
+      firstFree?button(firstFree==='deep'?'Add research block':'Add a small task','new-slot',firstFree,'secondary','plus'):button('See what you finished','page','log','secondary','check'))+'</div></section>')+
     '<div class="grid dashboard-grid">'+panel('Today’s plan',slotRows()+decisionDrawer()+'<div class="section-rule"></div>'+
     '<div class="inline wrap-inline">'+button('Open Horizon','all-tasks','','ghost','map')+button('Quick capture','quick-capture','','ghost','plus')+(state.support.pilot?button('Pilot week','pilot-week','','ghost','calendar'):'')+'</div>',
     {description:researchPlanSummary(todayTasks,budget)})+
@@ -1304,6 +1315,13 @@ async function handleSubmit(target) {
   const data=readForm(target);
   if(await quodSubmit(method,target,data)) return;
   if(await supportSubmit(method,target,data)) return;
+  if(method==='first-block'){
+    const task={id:id(),title:data.title,role:'Research',planKind:'deep',status:'Next',planDate:data.date,
+      minutes:Number(data.minutes),doneLooks:data.title,firstBlock:true,updated:Date.now()};
+    ensureSlot(task,data.date);
+    state.tasks.unshift(task);
+    return commit('Research block scheduled for '+displayDate(data.date)+'.');
+  }
   if(method==='record') return saveRecord(target,data);
   if(method==='start-now') return startExisting(target.dataset.key,data);
   if(method==='work-hours'||method==='work-day') return saveWorkHours(method,target,data);
@@ -1681,10 +1699,28 @@ if(window.quodAccount){
   window.quodValidateWorkspace=raw=>validated(JSON.parse(raw));
   window.quodCloseRecovery=()=>recoveryDb?.then(db=>db.close()).catch(()=>{});
   window.quodDeviceSaved=()=>stored&&!loadError;
+  window.quodApplyCloud=(raw,expected)=>{
+    if(!stored||loadError||checkingRecovery||recoveryAvailable||storageRaw!==expected||localStorage.getItem(STORE)!==expected) return false;
+    if(document.querySelector('dialog[open]')||state.focus.status==='running'||room) return false;
+    const editing=Array.from(workspace.querySelectorAll('input,textarea,select,[contenteditable="true"]')).some(control=>{
+      if(control===document.activeElement||control.isContentEditable) return true;
+      if(control.matches('select')) return Array.from(control.options).some(option=>option.selected!==option.defaultSelected);
+      if(control.matches('[type="checkbox"],[type="radio"]')) return control.checked!==control.defaultChecked;
+      return control.value!==control.defaultValue;
+    });
+    if(editing) return false;
+    const incoming=validated(JSON.parse(raw));
+    localStorage.setItem(STORE,raw);
+    storageRaw=raw;
+    state=incoming;
+    researchLock=state.support.researchLock;
+    render();
+    return true;
+  };
 }
 render();
 if(!loadError&&(!staticPilotHost||exampleWorkspace||storageRaw!==null&&!starterOnly)){save(); if(!stored) render();}
-const offerPilot=()=>{if(pilotInvite&&!modal.open&&!loadError&&!recoveryAvailable&&viewMode==='normal')joinPilotDialog();};
+const offerPilot=()=>{if(pilotInvite&&!(window.quodAccount&&!collections.some(key=>state[key].length))&&!modal.open&&!loadError&&!recoveryAvailable&&viewMode==='normal')joinPilotDialog();};
 if(checkingRecovery){
   getRecoveryOptions().then(copies=>{
     recoveryAvailable=copies.some(copy=>copy.workspace&&workspaceHasWork(copy.workspace));

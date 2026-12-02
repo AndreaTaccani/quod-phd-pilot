@@ -4,13 +4,12 @@
     <h1 id="gate-heading">Opening your workspace…</h1>
     <p id="gate-message" role="status"></p>
     <form id="email-form" hidden>
+      <button class="btn primary" type="button" id="google-login" hidden>Continue with Google</button>
       <label class="field">Email address<input required type="email" name="email" autocomplete="email"></label>
       <label class="field">Password<input type="password" name="password" autocomplete="current-password"></label>
-      <p>Signing in saves your workspace, including notes and reflections, to your account. You can download a copy at any time.</p>
-      <button class="btn primary" type="submit">Sign in</button>
-      <button class="btn secondary" type="submit" value="signup">Create account</button>
-      <button class="btn ghost" type="submit" value="link">Send sign-in link</button>
-      <button class="btn secondary" type="button" id="google-login" hidden>Continue with Google</button>
+      <button class="btn secondary" type="submit">Sign in with email</button>
+      <div class="login-links"><button class="btn ghost" type="submit" value="signup">Create account</button>
+      <button class="btn ghost" type="submit" value="link">Send sign-in link</button></div>
     </form>
     <button type="button" class="btn secondary" id="retry-open" hidden>Try again</button>
   </div>

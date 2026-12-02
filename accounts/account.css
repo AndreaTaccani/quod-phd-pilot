@@ -14,3 +14,14 @@
 .account-body p{line-height:1.5;overflow-wrap:anywhere}
 #account-dialog a{text-decoration:underline}
 .account-gate[hidden],.account-bar[hidden],#email-form[hidden],#retry-open[hidden],#conflict-actions[hidden]{display:none}
+
+.day-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.day-heading h1{font-size:clamp(2.4rem,4vw,4.2rem);line-height:1.08;margin:0}
+.day-heading .plan-zoom{margin:0}
+.first-block{margin-bottom:1.25rem}
+.first-block form{max-width:36rem;display:grid;gap:1rem;margin-top:1rem}
+.first-block-options,.login-links{display:flex;flex-wrap:wrap;gap:.8rem}
+.first-block-options .field{flex:1 1 9rem}
+.first-block button{justify-self:start}
+.login-links{justify-content:space-between}
+.login-links .btn{font-size:.85rem}

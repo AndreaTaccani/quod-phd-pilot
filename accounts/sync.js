@@ -47,6 +47,8 @@ export class WorkspaceSync {
       }else if((row?.revision||0)!==this.base.revision || (row && local===null)){
         if(row && opening && (local===null || hash===this.base.hash)){
           await this.adopt(row);
+        }else if(row && hash===this.base.hash && this.applyCloud?.(row.document,local)){
+          await this.acknowledge(row);
         }else{
           this.conflict=hash===this.base.hash?'updated':'conflict';
           this.status(this.conflict==='updated'?'A newer cloud version is ready. Open Account to load it.':'Another device changed this workspace. Open Account to review.');
