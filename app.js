@@ -557,6 +557,10 @@ function settingsView() {
 }
 const views={today:dash,tasks:tasksView,projects:projectsView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
 function render() {
+  renderWorkspace();
+  window.quodAccount?.mountStatus?.();
+}
+function renderWorkspace() {
   refreshBoard(state);
   const nextMode=availableMode();
   if(nextMode==='shield'&&viewMode!=='shield'){

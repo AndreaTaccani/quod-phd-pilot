@@ -77,7 +77,11 @@ async function enter(session){
       history.replaceState(null,'',url);
       sessionStorage.removeItem('quod.joinPilot');
     }
-    window.quodAccount={key,onSave:schedule,onSaveFailure:()=>status('Changes need a backup. Download your workspace from Account.')};
+    window.quodAccount={key,mountStatus(){
+      const footer=el('workspace').querySelector('.sidebar-bottom');
+      if(footer) footer.replaceChildren(bar);
+      else el('workspace').after(bar);
+    },onSave:schedule,onSaveFailure:()=>status('Changes need a backup. Download your workspace from Account.')};
     await loadWorkspace();
     if(!sync.local && !new URLSearchParams(location.search).has('pilot') && !document.querySelector('#modal[open]')) menu.showModal();
     if(sync.local && !sync.conflict && window.quodDeviceSaved()) sync.sync();
