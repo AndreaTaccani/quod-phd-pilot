@@ -719,7 +719,20 @@ async function supportSubmit(method, target, data) {
     state.support.incubation=null;
     closeDialog(true);commit(data.insight?'Insight saved privately.':'Welcome back.');
   } else if(method==='recall') acceptRecall(data);
-  else if(method==='capture'){
+  else if(method==='fast-capture'){
+    if(!hasText(data.idea)) throw Error('Enter an idea or action.');
+    const parsed=data.asTyped==='on'?{title:data.idea}:parseCapture(data.idea);
+    if(!parsed.title) throw Error('Add an action before the date or duration.');
+    if(parsed.date){
+      const task={id:id(),title:parsed.title,role:'Research',planKind:'deep',status:'Next',planDate:parsed.date,minutes:parsed.minutes||30,doneLooks:parsed.title,quickPlanned:true,updated:Date.now()};
+      ensureSlot(task,parsed.date);
+      state.tasks.push(task);
+      closeDialog(true);commit('Scheduled for '+displayDate(parsed.date)+' · '+task.minutes+' min.');
+    }else{
+      state.support.captures.push({id:id(),title:parsed.title,date:today(),created:Date.now(),minutes:parsed.minutes||0});
+      closeDialog(true);commit('Saved to the capture inbox in Horizon.');
+    }
+  } else if(method==='capture'){
     if(!data.idea) throw Error('Enter a thought to save.');
     state.support.captures.push({id:id(),title:data.idea,date:today(),created:Date.now()});
     closeDialog(true);commit('Saved to your capture inbox.');
