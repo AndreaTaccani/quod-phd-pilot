@@ -5,8 +5,12 @@
     <p id="gate-message" role="status"></p>
     <form id="email-form" hidden>
       <label class="field">Email address<input required type="email" name="email" autocomplete="email"></label>
+      <label class="field">Password<input type="password" name="password" autocomplete="current-password"></label>
       <p>Signing in saves your workspace, including notes and reflections, to your account. You can download a copy at any time.</p>
-      <button class="btn primary" type="submit">Send sign-in link</button>
+      <button class="btn primary" type="submit">Sign in</button>
+      <button class="btn secondary" type="submit" value="signup">Create account</button>
+      <button class="btn ghost" type="submit" value="link">Send sign-in link</button>
+      <button class="btn secondary" type="button" id="google-login" hidden>Continue with Google</button>
     </form>
     <button type="button" class="btn secondary" id="retry-open" hidden>Try again</button>
   </div>
@@ -22,6 +26,7 @@
       <p id="version-message"></p>
       <button type="button" class="btn secondary" id="open-cloud">Download this copy and open cloud version</button>
     </div>
+    <details><summary>Set or change password</summary><form id="set-password"><label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label><button class="btn secondary">Save password</button><p id="password-status" role="status"></p></form></details>
     <h3>Bring over your pilot workspace</h3>
     <p>On the original device, open the <a href="https://andreataccani.github.io/quod-phd-pilot/app.html" target="_blank" rel="noopener">original pilot</a> and choose Settings &amp; export → JSON backup. Import that file here to review it before restoring.</p>
     <div class="account-buttons">

@@ -98,7 +98,7 @@ async function start(){
   const {data,error}=await client.auth.getSession();
   // The SDK exchanges the emailed PKCE code before resolving session initialization.
   if(error || !data.session){
-    showGate('Sign in to Quod',error?'Your link could not be opened. Request a fresh link in this browser.':'Enter your email to open your private workspace on this device.',true);
+    showGate('Sign in to Quod',error?'Your link could not be opened. Request a fresh link in this browser.':'Sign in with your email and password. If you haven’t set a password, use a sign-in link once.',true);
     return;
   }
   await enter(data.session);
@@ -108,21 +108,59 @@ client.auth.onAuthStateChange((event,session)=>{
   if(owner && (!session || session.user.id!==owner)) invalidate();
   else if(!owner && !form.hidden && session && event==='SIGNED_IN') location.reload();
 });
+const redirectTo=location.origin+location.pathname;
+const message=el('gate-message');
+const password=form.elements.password;
 form.addEventListener('submit',async event=>{
   event.preventDefault();
-  const submit=form.querySelector('button');
-  submit.disabled=true;
+  const mode=event.submitter?.value||'signin';
+  const email=form.elements.email.value.trim();
+  if(mode!=='link' && !password.value){password.focus();message.textContent='Enter your password.';return;}
+  if(mode==='signup' && password.value.length<8){message.textContent='Choose a password with at least eight characters.';return;}
+  const buttons=Array.from(form.querySelectorAll('button'));
+  buttons.forEach(button=>button.disabled=true);
   try{
-    const {error}=await client.auth.signInWithOtp({email:form.elements.email.value.trim(),options:{emailRedirectTo:location.origin+location.pathname}});
-    if(error) throw error;
-    el('gate-message').textContent='Check your inbox and open the sign-in link in this browser. You can request a fresh link if it expires.';
+    if(mode==='link'){
+      const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:redirectTo}});
+      if(error) throw error;
+      message.textContent='Check your inbox and open the sign-in link in this browser.';
+    }else if(mode==='signup'){
+      const {data,error}=await client.auth.signUp({email,password:password.value,options:{emailRedirectTo:redirectTo}});
+      if(error) throw error;
+      if(data.session) location.reload();
+      else message.textContent='Check your inbox to confirm your account. If you already have an account, sign in.';
+    }else{
+      const {error}=await client.auth.signInWithPassword({email,password:password.value});
+      if(error) throw error;
+      location.reload();
+    }
   }catch(error){
-    el('gate-message').textContent=error?.status===429
-      ? 'Too many sign-in requests. Check your inbox for the last link and open it in the browser where you requested it. Wait before requesting another.'
-      : 'Quod could not send the link. Check your connection and email address, then try again in a minute.';
-  }
-  finally{submit.disabled=false;}
+    message.textContent=error.status===429?'Too many requests. Wait before trying again.':error.message||'Sign-in is unavailable. Try again.';
+  }finally{buttons.forEach(button=>button.disabled=false);}
 });
+const google=el('google-login');
+if(!demo) fetch(config.url+'/auth/v1/settings',{headers:{apikey:config.key}})
+  .then(response=>response.ok?response.json():null)
+  .then(settings=>{google.hidden=!settings?.external?.google;}).catch(()=>{});
+google.onclick=async ()=>{
+  try{
+    const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo}});
+    if(error) throw error;
+  }catch(error){message.textContent=error.message||'Google sign-in is unavailable.';}
+};
+el('set-password').onsubmit=async event=>{
+  event.preventDefault();
+  const editor=event.currentTarget;
+  const button=editor.querySelector('button');
+  button.disabled=true;
+  try{
+    const {error}=await client.auth.updateUser({password:editor.elements.password.value});
+    if(error) throw error;
+    editor.reset();
+    el('password-status').textContent='Password saved. Use it to sign in on your other devices.';
+  }catch(error){el('password-status').textContent=error.message||'Could not set the password.';}
+  finally{button.disabled=false;}
+};
 el('retry-open').onclick=()=>location.reload();
 el('account-menu').onclick=()=>menu.showModal();
 el('account-close').onclick=()=>menu.close();
