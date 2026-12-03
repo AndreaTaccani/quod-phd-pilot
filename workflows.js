@@ -265,11 +265,25 @@ function closeParkDialog() {
   const park=state.support.park;
   if(!park) return;
   const task=find('tasks',park.task);
+  const project=task && taskProject(task);
+  dialog('Where should you pick up?', '<form class="form-grid" data-form="restart">'+
+    (task?txt(task.title,'meta'):'')+
+    field('What should you try next?','next','',{placeholder:'Check where Lemma 3 uses flatness',maxLength:500})+
+    (state.projects.length&&!project?select('Project','project',[['','Session only'],...refs('projects').slice(1)],''):'')+
+    (project?txt(project.title,'meta'):'')+
+    '<details><summary>Add a source link</summary>'+field('Source URL','url','',{type:'url',maxLength:2000})+'</details>'+
+    '<p role="alert" data-error hidden></p><div class="form-actions">'+button('Skip','skip-restart','','ghost')+
+    button('Schedule a return','schedule-park','','secondary')+submit('Save note')+'</div></form>',{locked:true});
+}
+function scheduleParkDialog(next='',url='',projectId='') {
+  const park=state.support.park;
+  if(!park) return;
+  const task=find('tasks',park.task);
   const log=find('logs',park.id);
-  dialog('Research parking lot',form('parking',txt('Before you close this session, leave one concrete action for your next workday.','muted')+
+  dialog('Research parking lot',form('parking','<input type="hidden" name="restartUrl" value="'+e(url)+'"><input type="hidden" name="restartProject" value="'+e(projectId)+'">'+txt('Before you close this session, leave one concrete action for your next workday.','muted')+
     (task?txt(task.title,'plan-question'):'')+obstacleLine(task)+returnOptions(task)+
     txt('Reuse an action as written, or change the wording to create a new one.','meta')+
-    field('What will you do next?','next','',{required:true,placeholder:'Open Table 2 and check the p-values'})+
+    field('What will you do next?','next',next,{required:true,placeholder:'Open Table 2 and check the p-values'})+
     pair(field('Return date','date',suggestedReturnDay(),{type:'date',required:true}),field('Return time','time',suggestedReturnTime(),{type:'time',required:true}))+
     field('Where or how will you return?','cue','',{placeholder:'At my desk, with the analysis notebook open'})+
     parkedGoalFields(task)+
@@ -449,7 +463,7 @@ function inboxMarkup() {
   const saved=[...state.support.captures].sort(recentOrder);
   const inbox=saved.filter(note=>!note.archived);
   const archived=saved.filter(note=>note.archived);
-  const rows=inbox.map(note=>listRow(note.title,txt(displayDate(note.date)),
+  const rows=inbox.map(note=>listRow(note.title,txt([displayDate(note.date),note.minutes&&note.minutes+' min'].filter(Boolean).join(' · ')),
     '<div class="inline wrap-inline">'+button('Plan','capture-plan',note.id,'ghost','calendar')+iconButton('Archive capture','check','archive-capture',note.id)+'</div>')).join('');
   const archive=archived.length?'<details class="details-options compact"><summary>Archived captures</summary>'+
     archived.map(note=>listRow(note.title,txt(find('tasks',note.task)?'Linked to '+find('tasks',note.task).title:''),button('Restore','unarchive-capture',note.id,'ghost'))).join('')+'</details>':'';
@@ -473,8 +487,40 @@ function manualShield() {
   leaveRoom(false);
   commit();
 }
+function parseCapture(line){
+  let title=line.trim(), date='', minutes=0;
+  // Only interpret standalone suffixes, so dates inside a research title stay intact.
+  for(let i=0;i<2;i++){
+    const match=title.match(/(?:^|[\s,]+)(today|tomorrow|\d{4}-\d{2}-\d{2}|\d{1,3}\s*(?:min(?:ute)?s?|m))$/i);
+    if(!match) break;
+    const token=match[1].toLowerCase();
+    if(/m$|mins?$|minutes?$/.test(token)){
+      if(minutes||parseInt(token)<1||parseInt(token)>720) break;
+      minutes=parseInt(token);
+    }else{
+      if(date) break;
+      date=token==='today'?today():token==='tomorrow'?fromToday(1):validDay(token)?token:'';
+      if(!date) break;
+    }
+    title=title.slice(0,match.index).trim();
+  }
+  return {title,date,minutes};
+}
+function updateCapturePreview(formElement){
+  const item=parseCapture(formElement.elements.idea.value);
+  const preview=formElement.querySelector('[data-capture-preview]');
+  const detail=[item.date&&displayDate(item.date),(item.minutes||item.date)&&(item.minutes||30)+' min'].filter(Boolean).join(' · ');
+  preview.textContent=detail?'Recognized: '+detail:'';
+  formElement.elements.asTyped.closest('label').hidden=!detail;
+}
 function captureDialog() {
-  dialog('Quick capture',form('capture',area('Idea for later','idea','','Capture the thought in a few words.',true),'Save for later'));
+  if(viewMode!=='normal'){
+    dialog('Quick capture',form('capture',field('Idea for later','idea','',{required:true,maxLength:1000}),'Save for later'));
+    return;
+  }
+  dialog('Quick capture',form('fast-capture',field('Idea or action','idea','',{required:true,maxLength:1000,placeholder:'Check Lemma 3.2 tomorrow, 30 min'})+
+    '<p class="meta" data-capture-preview aria-live="polite"></p><label hidden><input type="checkbox" name="asTyped"> Keep exactly as typed in inbox</label>'+
+    txt('Add a date to schedule a research block. Otherwise it goes to your capture inbox.','meta'),'Save'));
 }
 
 const roomPattern=/^[a-z0-9][a-z0-9-]{5,39}$/;
@@ -625,6 +671,25 @@ async function supportSubmit(method, target, data) {
     state.tasks.push(step);
     if(state.focus.status==='idle') selectedFocus(step.id);
     closeDialog();commit('Today’s action updated.');
+  } else if(method==='resume-block'){
+    const log=find('logs',target.dataset.key);
+    if(!log?.restartNote) throw Error('This restart note is unavailable.');
+    const previous=find('tasks',log.task);
+    const task={id:id(),title:data.title,details:log.restartUrl||'',project:log.restartProject||'',section:previous?.section||'',
+      role:'Research',planKind:'deep',status:'Next',planDate:data.date,minutes:num(data.minutes),doneLooks:data.title,quickPlanned:true,updated:Date.now()};
+    ensureSlot(task,data.date);
+    state.tasks.push(task);log.returnTask=task.id;
+    closeDialog(true);commit('Next block scheduled for '+displayDate(data.date)+'.');
+  } else if(method==='restart'){
+    const parking=state.support.park;
+    if(!parking) throw Error('This session is already closed.');
+    if(!hasText(data.next)) throw Error('Enter a next step, or choose Skip.');
+    if(data.url&&!safeUrl(data.url)) throw Error('Enter an HTTP or HTTPS source link.');
+    const log=find('logs',parking.id), task=find('tasks',parking.task);
+    if(!log) throw Error('The saved session is unavailable.');
+    Object.assign(log,{restartNote:data.next,restartProject:(task&&taskProject(task)?.id)||data.project||'',restartUrl:data.url});
+    state.support.park=null;
+    closeDialog(true);commit('Restart note saved.');
   } else if(method==='parking'){
     const parking=state.support.park;
     if(!parking) throw Error('The session has already been parked.');
@@ -633,7 +698,7 @@ async function supportSubmit(method, target, data) {
     if(complete&&data.reuse===current.id&&data.next===current.title) throw Error('Choose a different return action before completing this one.');
     const task=scheduleReturn(data,current);
     const log=find('logs',parking.id);
-    if(log) Object.assign(log,{returnTask:task.id,returnDate:data.date,returnTime:task.startTime,returnInHorizon:!task.planDate});
+    if(log) Object.assign(log,{restartNote:data.next,restartProject:(current&&taskProject(current)?.id)||data.restartProject||'',restartUrl:safeUrl(data.restartUrl),returnTask:task.id,returnDate:data.date,returnTime:task.startTime,returnInHorizon:!task.planDate});
     if(complete) setTaskStatus(current,'Done',current.status,false);
     state.support.park=null;
     closeDialog(true);commit(task.planDate?'Return planned for '+displayDate(task.planDate)+' at '+task.startTime+'.':'Return cue saved in Horizon.');
@@ -654,7 +719,20 @@ async function supportSubmit(method, target, data) {
     state.support.incubation=null;
     closeDialog(true);commit(data.insight?'Insight saved privately.':'Welcome back.');
   } else if(method==='recall') acceptRecall(data);
-  else if(method==='capture'){
+  else if(method==='fast-capture'){
+    if(!hasText(data.idea)) throw Error('Enter an idea or action.');
+    const parsed=data.asTyped==='on'?{title:data.idea}:parseCapture(data.idea);
+    if(!parsed.title) throw Error('Add an action before the date or duration.');
+    if(parsed.date){
+      const task={id:id(),title:parsed.title,role:'Research',planKind:'deep',status:'Next',planDate:parsed.date,minutes:parsed.minutes||30,doneLooks:parsed.title,quickPlanned:true,updated:Date.now()};
+      ensureSlot(task,parsed.date);
+      state.tasks.push(task);
+      closeDialog(true);commit('Scheduled for '+displayDate(parsed.date)+' · '+task.minutes+' min.');
+    }else{
+      state.support.captures.push({id:id(),title:parsed.title,date:today(),created:Date.now(),minutes:parsed.minutes||0});
+      closeDialog(true);commit('Saved to the capture inbox in Horizon.');
+    }
+  } else if(method==='capture'){
     if(!data.idea) throw Error('Enter a thought to save.');
     state.support.captures.push({id:id(),title:data.idea,date:today(),created:Date.now()});
     closeDialog(true);commit('Saved to your capture inbox.');
@@ -713,6 +791,22 @@ const supportActions={
     if(input){input.value=value;supportChange(input);input.focus();}
   },
   'open-park':closeParkDialog,
+  'skip-restart':()=>{state.support.park=null;closeDialog(true);commit();},
+  'schedule-park':()=>{
+    const draft=readForm($('form',modal));
+    if(draft.url&&!safeUrl(draft.url)) return formError($('form',modal),'Enter an HTTP or HTTPS source link.');
+    scheduleParkDialog(draft.next,draft.url,draft.project);
+  },
+  'resume-project':key=>{
+    const log=find('logs',key);
+    if(!log) return;
+    const task=find('tasks',log.task),planned=find('tasks',log.returnTask);
+    if(planned&&!planned.archivedAt&&planned.status!=='Done') return resetPlanDialog(planned.id);
+    dialog('Plan next block',form('resume-block',
+      field('Next action','title',log.restartNote,{required:true,maxLength:500})+
+      pair(field('Work date','date',today(),{type:'date',min:today(),required:true}),field('Minutes','minutes',task?.minutes||30,{type:'number',min:1,max:720,required:true})),
+      'Add to my plan','',log.id));
+  },
   research:enterResearch,
   'research-add':()=>editDialog('tasks','',{role:'Research',planDate:today()}),
   'exit-research':()=>{researchLock=false;state.support.researchLock=false;save();go('focus');},
@@ -732,7 +826,7 @@ const supportActions={
   'quick-capture':captureDialog,
   'capture-plan':key=>{
     const capture=state.support.captures.find(n=>n.id===key);
-    if(capture) editDialog('tasks','',{title:capture.title.slice(0,180),details:capture.title,planDate:'',fromCapture:key});
+    if(capture) editDialog('tasks','',{title:capture.title.slice(0,180),details:capture.title,minutes:capture.minutes||45,planDate:'',fromCapture:key});
   },
   'archive-capture':key=>{const note=state.support.captures.find(n=>n.id===key);if(note){note.archived=true;commit('Capture archived.');}},
   'unarchive-capture':key=>{const note=state.support.captures.find(n=>n.id===key);if(note){note.archived=false;commit('Capture restored.');}},

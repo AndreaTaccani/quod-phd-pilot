@@ -8,7 +8,7 @@ const query=new URLSearchParams(location.search);
 const exampleWorkspace=query.get('demo')==='1';
 const pilotInvite=!exampleWorkspace&&query.get('pilot')==='1';
 const staticPilotHost=Boolean(document.querySelector('meta[name="quod-static-pilot"]'));
-const STORE = (staticPilotHost?'quod.phd-pilot.v1':'fieldnote.phd.v1'+(pilotLaunch?'.pilot.'+pilotLaunch:''))+(exampleWorkspace?'.example':'');
+const STORE = window.quodAccount?.key ?? ((staticPilotHost?'quod.phd-pilot.v1':'fieldnote.phd.v1'+(pilotLaunch?'.pilot.'+pilotLaunch:''))+(exampleWorkspace?'.example':''));
 const roles = ['Research','Teaching','Service','Personal'];
 const taskStages = ['Next','Waiting','Done'];
 const milestoneStages = ['Planned','In progress','Waiting','Done'];
@@ -192,11 +192,15 @@ function save(replace=false){
       notify(storageIssue);return;
     }
     const next=JSON.stringify(state);
-    if(next!==saved) localStorage.setItem(STORE,next);
+    if(next!==saved){
+      localStorage.setItem(STORE,next);
+      window.quodAccount?.onSave();
+    }
     storageRaw=next;stored=true;loadError=false;storageIssue='';starterOnly=false;
     rememberWorkspace(next);
   } catch {
     stored=false;storageIssue='Browser storage is unavailable. Download a backup before closing.';
+    window.quodAccount?.onSaveFailure();
     notify(storageIssue);
   }
 }
@@ -226,10 +230,10 @@ function notify(message) {
 function nav() {
   return '<aside class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">PhD workspace</span></span></button><nav aria-label="Main navigation">'+
     pages.map(([label,links])=>'<div class="nav-group"><p class="nav-label">'+label+'</p>'+links.map(([key,name,icon])=>'<button type="button" class="nav-button'+(active===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':'')+'>'+glyph(icon)+e(name)+'</button>').join('')+'</div>').join('')+
-    '</nav><div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+ (stored ? 'Private · saved on this device' : 'Changes need a backup')+'</span></div></aside>';
+    '</nav><div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+ (stored ? (window.quodAccount?'Private account':'Private · saved on this device') : 'Changes need a backup')+'</span></div></aside>';
 }
 function header() {
-  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><span>My workspace</span>'+glyph('chevron')+'<strong>'+e(pageNames[active])+'</strong></div><div class="top-actions"><time class="top-date" datetime="'+today()+'">'+e(displayDate(today(),{weekday:'short',month:'short',day:'numeric'}))+'</time>'+button('Quick add','quick','','primary','plus')+'</div></header>';
+  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><span>My workspace</span>'+glyph('chevron')+'<strong>'+e(pageNames[active])+'</strong></div><div class="top-actions"><time class="top-date" datetime="'+today()+'">'+e(displayDate(today(),{weekday:'short',month:'short',day:'numeric'}))+'</time>'+button('Capture','quick-capture','','primary','plus')+button('Quick add','quick','','secondary')+'</div></header>';
 }
 function heading(title, subtitle, action='', kicker='') {
   return '<header class="page-head"><div>'+(kicker?'<p class="eyebrow date-heading">'+e(kicker)+'</p>':'')+'<h1 tabindex="-1">'+e(title)+'</h1>'+txt(subtitle,'')+'</div>'+action+'</header>';
@@ -283,6 +287,14 @@ function timerPanel(full=false) {
     iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus',running?'pause':'start','','primary',running?'pause':'play')+
     (f.status==='idle' ? (isBreak?button('Skip break','skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+'</div></section>';
 }
+function firstBlockForm() {
+  const minutes=Math.max(1,Math.min(30,researchBudget(today())||30));
+  return '<section class="panel first-block"><h2>Plan your first research block</h2><form data-form="first-block">'+
+    field('What do you want to finish?','title','',{required:true,placeholder:'Summarize one section of a paper'})+
+    '<div class="first-block-options">'+field('How many minutes?','minutes',minutes,{type:'number',min:1,max:1440,required:true})+
+    field('Work date','date',today(),{type:'date',min:today(),required:true})+'</div>'+
+    '<p role="alert" data-error hidden></p><button class="btn primary" type="submit">Add to my plan</button></form></section>';
+}
 function dash() {
   if(zoom==='week') return weekView();
   if(zoom!=='day') return planningZoom();
@@ -291,13 +303,16 @@ function dash() {
   const budget=researchBudget(today());
   const firstFree=plannedResearchMinutes(todayTasks)<budget?'deep':todayTasks.filter(t=>!researchBlock(t)).length<maintenanceLimit?'small':'';
   const finished=state.logs.some(item=>item.kind==='Shutdown'&&item.date===today());
-  return heading(state.settings.name?'Welcome, '+state.settings.name+'.':'Today','Make room for the work that matters.', '',displayDate(today(),{weekday:'long',month:'long',day:'numeric'}))+zoomButtons()+
+  const firstBlock=!exampleWorkspace && !collections.some(key=>state[key].length) && !state.rest.length;
+  const date=displayDate(today(),{weekday:'long',month:'long',day:'numeric'});
+  return '<header class="page-head day-heading"><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1>'+zoomButtons()+'</header>'+
+    (firstBlock?firstBlockForm():
     '<section class="hero"><div class="hero-content"><p class="eyebrow">'+glyph('leaf')+' Daily focus</p><h2>Finish the work that matters.</h2><p>'+
     (next?'Next step · '+e(next.title):firstFree?'Choose the work you want to make room for.':'Today’s plan is complete.')+'</p>'+
     (next?button(state.focus.status==='idle'?'Start this focus':'Open focus timer','start-planned',next.id,'secondary','play')+button('Get unstuck','friction',next.id,'ghost','leaf'):
-      firstFree?button(firstFree==='deep'?'Add research block':'Add a small task','new-slot',firstFree,'secondary','plus'):button('See what you finished','page','log','secondary','check'))+'</div></section>'+
+      firstFree?button(firstFree==='deep'?'Add research block':'Add a small task','new-slot',firstFree,'secondary','plus'):button('See what you finished','page','log','secondary','check'))+'</div></section>')+
     '<div class="grid dashboard-grid">'+panel('Today’s plan',slotRows()+decisionDrawer()+'<div class="section-rule"></div>'+
-    '<div class="inline wrap-inline">'+button('Open Horizon','all-tasks','','ghost','map')+button('Quick capture','quick-capture','','ghost','plus')+(state.support.pilot?button('Pilot week','pilot-week','','ghost','calendar'):'')+'</div>',
+    '<div class="inline wrap-inline">'+button('Open Horizon','all-tasks','','ghost','map')+(state.support.pilot?button('Pilot week','pilot-week','','ghost','calendar'):'')+'</div>',
     {description:researchPlanSummary(todayTasks,budget)})+
     '<div class="stack">'+timerPanel()+'<section class="panel warm shutdown-card"><span class="soft-icon">'+glyph('moon')+'</span><div><h3>'+ (finished?'Day closed':'Daily shutdown')+'</h3><p class="meta">'+ (finished?'Your next step is saved.': e(state.settings.shutdown)+' · Make a plan to return')+'</p></div>'+button(finished?'Review':'Close day','shutdown','','secondary')+'</section>'+workHoursPanel()+'</div></div>'+
     '<div class="section-gap">'+finishFeed()+'</div>';
@@ -494,7 +509,7 @@ function logView() {
     panel(logFilter==='CV'?'Academic CV':'Progress history',items.map(item=>listRow(item.title,'<div class="task-meta">'+badge(item.kind,item.kind==='Negative result'?'wait':'')+
       '<time class="meta">'+e(displayDate(item.date,{month:'short',day:'numeric',year:'numeric'}))+'</time>'+
       (item.minutes?'<span class="meta">'+e(minutesLabel(item.minutes))+'</span>':'')+(item.words?'<span class="meta">'+e(item.words)+' words</span>':'')+(item.private?badge('Private','neutral'):'')+
-      '</div>'+txt(item.details,'format small'),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
+      '</div>'+txt(item.details,'format small')+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button('Plan next block','resume-project',item.id,'ghost','calendar'):''),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
 }
 function focusView() {
   const words=state.logs.filter(item=>item.kind==='Writing');
@@ -540,7 +555,7 @@ function settingsView() {
     pair(field('Work resumes at','resume',state.settings.resume,{type:'time',required:true}),tick('shieldWeekends','Keep the shield on during weekends',state.settings.shieldWeekends))+
     '<div>'+button('Save preferences','submit','','primary')+'</div></form>')+
     panel('Research work hours',button('Work hours settings','work-hours','','secondary'))+
-    panel('Back up & export',txt('Workspace data stays in this browser. Use a JSON backup to move it to another device, copy, or browser.','muted')+
+    panel('Back up & export',txt(window.quodAccount?'Your account syncs across devices. Download a JSON backup for an independent copy.':'Workspace data stays in this browser. Use a JSON backup to move it to another device, copy, or browser.','muted')+
     '<div class="inline wrap-inline section-gap">'+button('JSON backup','backup','','primary','download')+button('Recover workspace','recover-workspace','','secondary')+button('Restore backup','restore','','secondary')+button('Markdown','markdown-export','','secondary')+
     button('CSV','csv-export','','secondary')+button('BibTeX','bib-export','','secondary')+button('Calendar','calendar-export','','secondary')+button('Academic CV','cv-export','','secondary')+'</div>')+
     panel('Workspace setup',txt('The example opens separately from this workspace.','muted')+'<div class="inline wrap-inline section-gap">'+button('Start blank','reset','blank','secondary')+
@@ -553,6 +568,10 @@ function settingsView() {
 }
 const views={today:dash,tasks:tasksView,projects:projectsView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
 function render() {
+  renderWorkspace();
+  window.quodAccount?.mountStatus?.();
+}
+function renderWorkspace() {
   refreshBoard(state);
   const nextMode=availableMode();
   if(nextMode==='shield'&&viewMode!=='shield'){
@@ -604,8 +623,13 @@ function commit(message,replace=false){save(replace);render();if(message&&stored
 
 function field(label,name,value='',opts={}) {
   const {type='text',required=false,placeholder='',min,max,maxLength=180,step}=opts;
-  return '<label class="field">'+e(label)+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',placeholder)+attr('min',min)+attr('max',max)+attr('step',step)+
+  const control='<label class="field">'+e(label)+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',placeholder)+attr('min',min)+attr('max',max)+attr('step',step)+
     (['text','url','password','search','email'].includes(type)?attr('maxlength',maxLength):'')+(required?' required':'')+'></label>';
+  if(type!=='number'||!['minutes','actualMinutes','returnMinutes','preset','breakPreset','research'].includes(name)) return control;
+  return '<div class="minute-field">'+control+
+    '<div class="minute-buttons" role="group" aria-label="'+e(label)+'">'+
+    '<button type="button" class="btn secondary" data-minute-delta="-10" aria-label="Subtract 10 minutes">−10</button>'+
+    '<button type="button" class="btn secondary" data-minute-delta="10" aria-label="Add 10 minutes">+10</button></div></div>';
 }
 function area(label,name,value='',placeholder='',required=false,rows=3) {
   return '<label class="field">'+e(label)+'<textarea name="'+name+'" rows="'+rows+'" maxlength="20000"'+attr('placeholder',placeholder)+(required?' required':'')+'>'+e(value)+'</textarea></label>';
@@ -1296,6 +1320,13 @@ async function handleSubmit(target) {
   const data=readForm(target);
   if(await quodSubmit(method,target,data)) return;
   if(await supportSubmit(method,target,data)) return;
+  if(method==='first-block'){
+    const task={id:id(),title:data.title,role:'Research',planKind:'deep',status:'Next',planDate:data.date,
+      minutes:Number(data.minutes),doneLooks:data.title,firstBlock:true,updated:Date.now()};
+    ensureSlot(task,data.date);
+    state.tasks.unshift(task);
+    return commit('Research block scheduled for '+displayDate(data.date)+'.');
+  }
   if(method==='record') return saveRecord(target,data);
   if(method==='start-now') return startExisting(target.dataset.key,data);
   if(method==='work-hours'||method==='work-day') return saveWorkHours(method,target,data);
@@ -1397,6 +1428,7 @@ document.addEventListener('submit',async event=>{
 });
 document.addEventListener('input',event=>{
   const input=event.target;
+  if(input.name==='idea'&&input.closest('[data-form="fast-capture"]')) updateCapturePreview(input.form);
   if(input.name==='horizonSearch'&&input.closest('#workspace')){
     horizonQuery=input.value;
     taskPages.actions=0;
@@ -1575,7 +1607,19 @@ const actions={
   'zotero-create':(_value,element)=>performZotero(element.closest('form'),'create'),
   'zotero-disconnect':()=>{zoteroAuth=null;closeDialog();notify('Zotero disconnected.');}
 };
+function adjustMinutes(input, delta) {
+  const base=Number.isFinite(input.valueAsNumber)?input.valueAsNumber:Number(input.placeholder)||0;
+  const max=input.max===''?Infinity:Number(input.max);
+  input.value=String(Math.min(max,Math.max(Number(input.min),base+delta)));
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+}
 document.addEventListener('click',event=>{
+  const adjustment=event.target.closest('[data-minute-delta]');
+  if(adjustment){
+    adjustMinutes(adjustment.closest('.minute-field').querySelector('input'),Number(adjustment.dataset.minuteDelta));
+    return;
+  }
   const target=event.target.closest('[data-action]');
   if(!target) return;
   const action=target.dataset.action;
@@ -1588,6 +1632,15 @@ document.addEventListener('click',event=>{
 });
 modal.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 document.addEventListener('keydown',event=>{
+  if((event.key==='ArrowUp'||event.key==='ArrowDown')&&event.target.matches?.('.minute-field input')){
+    event.preventDefault();
+    adjustMinutes(event.target,event.key==='ArrowUp'?10:-10);
+    return;
+  }
+  if(event.key.toLowerCase()==='c'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&!event.repeat&&!modal.open&&
+    !event.target.closest('input,textarea,select,[contenteditable="true"]')){
+    event.preventDefault();captureDialog();return;
+  }
   if(event.key==='Escape'&&!modal.open) {
     if(researchLock&&!shieldOn()&&!state.support.incubation) supportActions['exit-research']();
     else if(quiet&&!shieldOn()) actions.quiet();
@@ -1667,9 +1720,34 @@ window.addEventListener('storage',event=>{
   stored=false;storageIssue='Saved data changed in another tab. Back up work from this tab before loading the saved workspace.';
   render();
 });
+if(window.quodAccount){
+  window.quodImportBackup=()=>fileDialog('restore');
+  window.quodExportCurrent=()=>loadError&&storageRaw!==null?download(exportName('-original.json'),storageRaw,'application/json'):actions.backup();
+  window.quodValidateWorkspace=raw=>validated(JSON.parse(raw));
+  window.quodCloseRecovery=()=>recoveryDb?.then(db=>db.close()).catch(()=>{});
+  window.quodDeviceSaved=()=>stored&&!loadError;
+  window.quodApplyCloud=(raw,expected)=>{
+    if(!stored||loadError||checkingRecovery||recoveryAvailable||storageRaw!==expected||localStorage.getItem(STORE)!==expected) return false;
+    if(document.querySelector('dialog[open]')||state.focus.status==='running'||room) return false;
+    const editing=Array.from(workspace.querySelectorAll('input,textarea,select,[contenteditable="true"]')).some(control=>{
+      if(control===document.activeElement||control.isContentEditable) return true;
+      if(control.matches('select')) return Array.from(control.options).some(option=>option.selected!==option.defaultSelected);
+      if(control.matches('[type="checkbox"],[type="radio"]')) return control.checked!==control.defaultChecked;
+      return control.value!==control.defaultValue;
+    });
+    if(editing) return false;
+    const incoming=validated(JSON.parse(raw));
+    localStorage.setItem(STORE,raw);
+    storageRaw=raw;
+    state=incoming;
+    researchLock=state.support.researchLock;
+    render();
+    return true;
+  };
+}
 render();
 if(!loadError&&(!staticPilotHost||exampleWorkspace||storageRaw!==null&&!starterOnly)){save(); if(!stored) render();}
-const offerPilot=()=>{if(pilotInvite&&!modal.open&&!loadError&&!recoveryAvailable&&viewMode==='normal')joinPilotDialog();};
+const offerPilot=()=>{if(pilotInvite&&!(window.quodAccount&&!collections.some(key=>state[key].length))&&!modal.open&&!loadError&&!recoveryAvailable&&viewMode==='normal')joinPilotDialog();};
 if(checkingRecovery){
   getRecoveryOptions().then(copies=>{
     recoveryAvailable=copies.some(copy=>copy.workspace&&workspaceHasWork(copy.workspace));
