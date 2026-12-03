@@ -623,8 +623,13 @@ function commit(message,replace=false){save(replace);render();if(message&&stored
 
 function field(label,name,value='',opts={}) {
   const {type='text',required=false,placeholder='',min,max,maxLength=180,step}=opts;
-  return '<label class="field">'+e(label)+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',placeholder)+attr('min',min)+attr('max',max)+attr('step',step)+
+  const control='<label class="field">'+e(label)+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',placeholder)+attr('min',min)+attr('max',max)+attr('step',step)+
     (['text','url','password','search','email'].includes(type)?attr('maxlength',maxLength):'')+(required?' required':'')+'></label>';
+  if(type!=='number'||!['minutes','actualMinutes','returnMinutes','preset','breakPreset','research'].includes(name)) return control;
+  return '<div class="minute-field">'+control+
+    '<div class="minute-buttons" role="group" aria-label="'+e(label)+'">'+
+    '<button type="button" class="btn secondary" data-minute-delta="-10" aria-label="Subtract 10 minutes">−10</button>'+
+    '<button type="button" class="btn secondary" data-minute-delta="10" aria-label="Add 10 minutes">+10</button></div></div>';
 }
 function area(label,name,value='',placeholder='',required=false,rows=3) {
   return '<label class="field">'+e(label)+'<textarea name="'+name+'" rows="'+rows+'" maxlength="20000"'+attr('placeholder',placeholder)+(required?' required':'')+'>'+e(value)+'</textarea></label>';
@@ -1602,7 +1607,19 @@ const actions={
   'zotero-create':(_value,element)=>performZotero(element.closest('form'),'create'),
   'zotero-disconnect':()=>{zoteroAuth=null;closeDialog();notify('Zotero disconnected.');}
 };
+function adjustMinutes(input, delta) {
+  const base=Number.isFinite(input.valueAsNumber)?input.valueAsNumber:Number(input.placeholder)||0;
+  const max=input.max===''?Infinity:Number(input.max);
+  input.value=String(Math.min(max,Math.max(Number(input.min),base+delta)));
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+}
 document.addEventListener('click',event=>{
+  const adjustment=event.target.closest('[data-minute-delta]');
+  if(adjustment){
+    adjustMinutes(adjustment.closest('.minute-field').querySelector('input'),Number(adjustment.dataset.minuteDelta));
+    return;
+  }
   const target=event.target.closest('[data-action]');
   if(!target) return;
   const action=target.dataset.action;
@@ -1615,6 +1632,11 @@ document.addEventListener('click',event=>{
 });
 modal.addEventListener('cancel',event=>{event.preventDefault();closeDialog();});
 document.addEventListener('keydown',event=>{
+  if((event.key==='ArrowUp'||event.key==='ArrowDown')&&event.target.matches?.('.minute-field input')){
+    event.preventDefault();
+    adjustMinutes(event.target,event.key==='ArrowUp'?10:-10);
+    return;
+  }
   if(event.key.toLowerCase()==='c'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&!event.repeat&&!modal.open&&
     !event.target.closest('input,textarea,select,[contenteditable="true"]')){
     event.preventDefault();captureDialog();return;

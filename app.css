@@ -122,3 +122,9 @@ dialog[data-locked] [data-action=close] { display:none; }
 .completed-panel { background:#fbf5eb; border-color:#ede2cf; }
 .completed-panel .soft-icon { background:#f1e7d4; color:#685530; }
 @media(max-width:430px) { .slot-head .btn { white-space:normal; text-align:center; } }
+
+.minute-field{min-width:0}
+.minute-field input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.minute-field input::-webkit-inner-spin-button,.minute-field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.minute-buttons{display:flex;gap:.4rem;margin-top:.35rem}
+.minute-buttons .btn{min-height:2rem;padding:.2rem .65rem}
