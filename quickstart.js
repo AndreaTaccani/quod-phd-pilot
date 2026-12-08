@@ -25,6 +25,7 @@ function projectsHomeView() {
 }
 
 function quickTaskForm({compact=false,preset={}}={}) {
+  const previewId='quick-preview-'+id();
   const details=pair(select('When','quickWhen',[['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
     field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
     '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
@@ -32,8 +33,8 @@ function quickTaskForm({compact=false,preset={}}={}) {
       select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto'))+
     field('Due date (optional)','quickDue','',{type:'date'});
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
-    field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes'})+
-    '<div class="quick-preview" data-quick-preview aria-live="polite">Today · 30 min · Research</div>'+
+    field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes',describedBy:previewId})+
+    '<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div>'+
     '<details class="details-options quick-options"><summary>Adjust details</summary><div class="form-grid">'+details+'</div></details>'+
     '<p class="error-text" data-error role="alert" hidden></p><div class="quick-actions">'+
     '<button class="btn primary" type="submit" value="add">Add task</button><button class="btn secondary" type="submit" value="start">'+glyph('play')+'Start now</button>'+
@@ -106,7 +107,8 @@ function updateQuickTaskPreview(target) {
   target.elements.quickDate.disabled=target.elements.quickWhen.value!=='date';
   const data=readForm(target), candidate=quickTaskCandidate(target,data);
   const preview=$('[data-quick-preview]',target);
-  preview.textContent=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.join(' '):'');
+  const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.join(' '):'');
+  if(preview.textContent!==summary) preview.textContent=summary;
   const start=$('button[value="start"]',target);
   start.disabled=Boolean(candidate.planDate&&candidate.planDate!==today());
   start.title=start.disabled?'Choose today to start this task now.':'';

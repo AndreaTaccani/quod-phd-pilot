@@ -91,7 +91,7 @@ const collectionItems = collection => collection==='projectSections'?state.proje
 const find = (collection,key) => collectionItems(collection).find(item=>item.id===key);
 function focusDefaults() { return {preset:25, breakPreset:5, sessionPreset:0, mode:'focus', taskId:'', freeLabel:'', status:'idle', remaining:1500, elapsed:0, anchor:0, end:0}; }
 function blank() {
-  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
+  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,captureShortcut:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
 }
 function makeSample() {
   const s=blank();
@@ -161,7 +161,7 @@ function validated(data) {
   const config=data.settings||{};
   const focus={...focusDefaults(),...data.focus};
   if(!['idle','running','paused'].includes(focus.status)||!['focus','break'].includes(focus.mode)||!Number.isFinite(focus.remaining)||!Number.isFinite(focus.end)) Object.assign(focus,focusDefaults());
-  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
+  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,captureShortcut:config.captureShortcut!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
 }
 let stored=true,loadError=false,storageRaw=null,storageIssue='',starterOnly=false;
 function loadState(){
@@ -230,14 +230,14 @@ function notify(message) {
 function nav() {
   const primary=[['today','Today','sun'],['projects','Projects','columns'],['reading','Library','book'],['calendar','Calendar','calendar'],['log','Progress','journal']];
   const selected=primarySection(active);
-  return '<aside class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">Room for your research</span></span></button><nav aria-label="Main navigation">'+
-    primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':'')+'>'+glyph(icon)+e(name)+'</button>').join('')+
+  return '<aside id="workspace-menu" class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">Room for your research</span></span></button><nav aria-label="Main navigation">'+
+    primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(name)+'</button>').join('')+
     '</nav><details class="nav-more"><summary>More tools</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(name,'page',key,'nav-button',icon)).join('')+'</details>'+
     '<div class="sidebar-settings">'+button('Settings & export','page','settings','nav-button','settings')+'</div>'+
     '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+(stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup')+'</span></div></aside>';
 }
 function header() {
-  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(pageNames[active])+'</strong></div><div class="top-actions">'+button('Add task','quick-task','','primary','plus')+'</div></header>';
+  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-controls="workspace-menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(pageNames[active])+'</strong></div><div class="top-actions">'+button('Add task','quick-task','','primary','plus').replace('data-action="quick-task"', 'data-action="quick-task"'+(state.settings.captureShortcut!==false?' aria-keyshortcuts="C"':''))+'</div></header>';
 }
 function heading(title, subtitle, action='', kicker='') {
   return '<header class="page-head"><div>'+(kicker?'<p class="eyebrow date-heading">'+e(kicker)+'</p>':'')+'<h1 tabindex="-1">'+e(title)+'</h1>'+txt(subtitle,'')+'</div>'+action+'</header>';
@@ -285,7 +285,7 @@ function timerPanel(full=false) {
   const options=[...new Set([...(isBreak?[3,5,10]:[5,15,25,45]),length])].sort((a,b)=>a-b);
   return '<section class="panel timer-panel"><div class="panel-head"><div class="timer-top"><span class="timer-header-icon">'+glyph(isBreak?'leaf':'timer')+'</span><h2>'+(isBreak?'Take a break':'Focus timer')+'</h2></div>'+
     (full?'':iconButton('Open distraction-free view','maximize','quiet'))+'</div>'+
-    '<p class="timer-display" data-clock aria-label="Time remaining">'+asClock(f.seconds)+'</p><p class="timer-task">'+(isBreak?'Take a moment away from your work.': e(f.sessionTitle||task?.title||'Choose an action from Today.'))+'</p>'+(!isBreak?obstacleLine(task):'')+(f.status==='idle'&&!isBreak?'<div class="timer-row">'+button(task?'Change task':'Choose task','pick-focus',task?.id||'','ghost','checklist')+'</div>':'')+
+    '<p class="timer-display" data-clock role="timer" aria-label="Time remaining" aria-live="off">'+asClock(f.seconds)+'</p><p class="timer-task">'+(isBreak?'Take a moment away from your work.': e(f.sessionTitle||task?.title||'Choose an action from Today.'))+'</p>'+(!isBreak?obstacleLine(task):'')+(f.status==='idle'&&!isBreak?'<div class="timer-row">'+button(task?'Change task':'Choose task','pick-focus',task?.id||'','ghost','checklist')+'</div>':'')+
     (paper?'<div class="timer-row">'+external('Open source',paper.url||(paper.doi?'https://doi.org/'+paper.doi:''))+'</div>':'')+
     '<div class="timer-options" aria-label="Timer duration">'+options.map(amount=>'<button type="button" class="chip-button'+(length===amount?' selected':'')+'" data-action="duration" data-value="'+amount+'" aria-pressed="'+(length===amount)+'"'+(f.status!=='idle'?' disabled':'')+'>'+amount+' min</button>').join('')+
     iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus',running?'pause':'start','','primary',running?'pause':'play')+
@@ -556,6 +556,7 @@ function settingsView() {
     field('Your name','name',state.settings.name,{placeholder:'Optional',maxLength:80})+
     '<div class="form-pair">'+field('Weekly word goal','goal',state.settings.goal,{type:'number',min:0,max:1000000})+field('Daily shutdown time','shutdown',state.settings.shutdown,{type:'time',required:true})+'</div>'+
     tick('weekends','Treat weekends as rest days for writing and work hours',state.settings.weekends)+
+    tick('captureShortcut','Enable C as a keyboard shortcut to add a task',state.settings.captureShortcut!==false)+
     '<div class="section-rule"></div>'+tick('shield','Enable the off-hours shield',state.settings.shield)+
     pair(field('Work resumes at','resume',state.settings.resume,{type:'time',required:true}),tick('shieldWeekends','Keep the shield on during weekends',state.settings.shieldWeekends))+
     '<div>'+button('Save preferences','submit','','primary')+'</div></form>')+
@@ -572,10 +573,46 @@ function settingsView() {
     '<div class="compact">'+button('Zotero sync','zotero','','secondary','link')+'</div>')+'</div>';
 }
 const views={today:dash,calendar:calendarView,tasks:tasksView,projects:projectsHomeView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
+// Preserve the keyboard's position when a save replaces the workspace DOM.
+const mobileMenuMedia=matchMedia('(max-width: 690px)');
+function availableControl(node) {
+  return !!node&&node.isConnected&&!node.disabled&&!node.closest('[hidden],[inert]')&&node.getClientRects().length>0;
+}
+function controlIdentity(node) {
+  const parent=node.closest('form'), region=node.closest('.sidebar,.topbar,main');
+  return JSON.stringify([node.tagName,node.id||'',node.dataset.action||'',node.dataset.value||'',node.name||'',node.tagName==='BUTTON'?node.value:'',parent?.dataset.form||'',parent?.dataset.key||'',region?.className||'',node.matches('summary')?node.textContent.trim():'',node.matches('h1')?'heading':'']);
+}
+const keyboardControls='button,a[href],input,select,textarea,summary,h1,[tabindex="0"]';
+function rememberWorkspaceFocus() {
+  const node=document.activeElement;
+  if(!node||!workspace.contains(node)) return null;
+  const identity=controlIdentity(node), matches=[...workspace.querySelectorAll(keyboardControls)].filter(item=>controlIdentity(item)===identity);
+  return {identity,index:matches.indexOf(node),id:node.id,task:node.dataset.action==='toggle-task',openDetails:[...workspace.querySelectorAll('details[open]')].map(detail=>detail.querySelector('summary')?.textContent.trim()).filter(Boolean)};
+}
+function restoreWorkspaceFocus(previous) {
+  if(!previous||document.querySelector('dialog[open]')) return;
+  for(const detail of workspace.querySelectorAll('details')) {
+    if(previous.openDetails.includes(detail.querySelector('summary')?.textContent.trim())) detail.open=true;
+  }
+  const matches=[...workspace.querySelectorAll(keyboardControls)].filter(node=>controlIdentity(node)===previous.identity);
+  const target=(previous.id&&document.getElementById(previous.id))||matches[previous.index];
+  if(availableControl(target)) {target.focus({preventScroll:true});if(document.activeElement===target)return;}
+  if(previous.task&&availableControl($('.completed-today>summary',workspace))) { $('.completed-today>summary',workspace).focus();return; }
+  const fallback=menuOpen&&mobileMenuMedia.matches?$('.sidebar .nav-button.active',workspace):$('h1',workspace)||$('#main',workspace);
+  if(availableControl(fallback)) fallback.focus({preventScroll:true});
+}
+function syncMobileMenu() {
+  const blocked=menuOpen&&mobileMenuMedia.matches;
+  for(const node of workspace.querySelectorAll('main,.top-actions')) node.inert=blocked;
+}
+mobileMenuMedia.addEventListener('change',syncMobileMenu);
 function render() {
+  const previous=rememberWorkspaceFocus();
   renderWorkspace();
   allQuickTaskPreviews();
   window.quodAccount?.mountStatus?.();
+  syncMobileMenu();
+  restoreWorkspaceFocus(previous);
 }
 function renderWorkspace() {
   refreshBoard(state);
@@ -594,23 +631,23 @@ function renderWorkspace() {
   document.body.classList.toggle('restricted-mode',viewMode!=='normal');
   document.title=(viewMode==='shield'?'Off the clock':viewMode==='incubation'?'Stepping away':viewMode==='research'?'Deep research':pageNames[active])+' · Quod';
   if(checkingRecovery){
-    workspace.innerHTML='<main id="main" class="main"><p role="status">Checking this browser for saved work…</p></main>';
+    workspace.innerHTML='<main id="main" class="main" tabindex="-1"><p role="status">Checking this browser for saved work…</p></main>';
     return;
   }
   if(loadError||recoveryAvailable){
-    workspace.innerHTML='<main id="main" class="main">'+heading('Recover your workspace',loadError?storageIssue:'A saved copy is available in this browser.')+
+    workspace.innerHTML='<main id="main" class="main" tabindex="-1">'+heading('Recover your workspace',loadError?storageIssue:'A saved copy is available in this browser.')+
       panel('Recovery options',txt('Check for a saved copy in this browser, download the original data if available, or restore a JSON backup.','muted')+
         '<div class="inline wrap-inline compact">'+button('Recover workspace','recover-workspace','','primary')+button('Restore JSON backup','restore','','secondary')+
         button('Start blank','reset','blank','ghost')+'</div>')+'</main>';
     return;
   }
   if(viewMode!=='normal'){
-    workspace.innerHTML='<main id="main" class="main">'+(viewMode==='shield'?shieldView():viewMode==='incubation'?incubationView(state.support.incubation):researchRoomView())+'</main>';
+    workspace.innerHTML='<main id="main" class="main" tabindex="-1">'+(viewMode==='shield'?shieldView():viewMode==='incubation'?incubationView(state.support.incubation):researchRoomView())+'</main>';
     return;
   }
   workspace.innerHTML='<div class="shell">'+nav()+'<div class="body">'+header()+
-    (menuOpen?'<button class="side-scrim mobile-only" type="button" data-action="menu" aria-label="Close menu"></button>':'')+
-    '<main id="main" class="main">'+(!stored?'<div class="callout warning storage-warning">'+e(storageIssue)+'<div class="inline wrap-inline compact">'+button('Download backup','backup','','secondary','download')+(storageRaw!==null?button('Load saved workspace','reload-storage','','secondary'):'')+'</div></div>':'')+
+    (menuOpen?'<button class="side-scrim mobile-only" type="button" data-action="menu" aria-label="Close menu" tabindex="-1"></button>':'')+
+    '<main id="main" class="main" tabindex="-1">'+(!stored?'<div class="callout warning storage-warning">'+e(storageIssue)+'<div class="inline wrap-inline compact">'+button('Download backup','backup','','secondary','download')+(storageRaw!==null?button('Load saved workspace','reload-storage','','secondary'):'')+'</div></div>':'')+
     (exampleWorkspace?'<div class="callout">Example workspace <a class="inline-link" href="?">Open my workspace</a></div>':'')+
     (starterOnly?'<div class="callout">This browser had only the starter example. If you expected your work, check recovery.'+
       '<div class="compact">'+button('Recover workspace','recover-workspace','','secondary')+'</div></div>':'')+contextNavigation()+views[active]()+'</main></div></div>';
@@ -628,8 +665,8 @@ function commit(message,replace=false){save(replace);render();if(message&&stored
 
 
 function field(label,name,value='',opts={}) {
-  const {type='text',required=false,placeholder='',min,max,maxLength=180,step}=opts;
-  const control='<label class="field">'+e(label)+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',placeholder)+attr('min',min)+attr('max',max)+attr('step',step)+
+  const {type='text',required=false,placeholder='',min,max,maxLength=180,step,describedBy}=opts;
+  const control='<label class="field">'+e(label)+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',placeholder)+attr('min',min)+attr('max',max)+attr('step',step)+attr('aria-describedby',describedBy)+
     (['text','url','password','search','email'].includes(type)?attr('maxlength',maxLength):'')+(required?' required':'')+'></label>';
   if(type!=='number'||!['minutes','actualMinutes','returnMinutes','preset','breakPreset','research'].includes(name)) return control;
   return '<div class="minute-field">'+control+
@@ -657,9 +694,10 @@ const form = (name,fields,label='Save',extra='',key='') => '<form class="form-gr
 function dialog(title,body,{locked=false}={}) {
   dialogSession+=1;
   modal.toggleAttribute('data-locked',locked);
-  modal.innerHTML='<div class="dialog-head"><h2 id="modal-title">'+e(title)+'</h2>'+(locked?'':iconButton('Close','close','close'))+'</div><div class="dialog-body">'+body+'</div>';
+  modal.innerHTML='<div class="dialog-head"><h2 id="modal-title" tabindex="-1">'+e(title)+'</h2>'+(locked?'':iconButton('Close','close','close'))+'</div><div class="dialog-body">'+body+'</div>';
   if(!modal.open) modal.showModal();
-  const target=$('input:not([type=checkbox]),textarea,select',modal)||$('.dialog-body button',modal)||$('button',modal);
+  const first=selector=>[...modal.querySelectorAll(selector)].find(availableControl);
+  const target=first('input:not([type=checkbox]):not([type=hidden]),textarea,select')||first('.dialog-body button')||first('button')||$('#modal-title',modal);
   target?.focus();
 }
 function closeDialog(force=false) {
@@ -672,7 +710,7 @@ function closeDialog(force=false) {
 }
 function formError(target,message) {
   const where=$('[data-error]',target);
-  if(where){where.textContent=message; where.hidden=false;}
+  if(where){where.textContent=message;where.hidden=false;where.tabIndex=-1;where.focus();}
   else notify(message);
 }
 const fieldNames={tasks:['task','Task'],projects:['project','Project'],projectSections:['section','Section'],milestones:['milestone','Milestone'],reading:['reference','Reference'],notes:['note','Note'],pipeline:['pipeline item','Pipeline item'],meetings:['meeting','Meeting'],logs:['log entry','Log entry'],drafts:['draft','Draft']};
@@ -1341,7 +1379,7 @@ async function handleSubmit(target) {
   if(method==='work-hours'||method==='work-day') return saveWorkHours(method,target,data);
   if(method==='settings'){
     if(data.shield==='on'&&data.shutdown===data.resume) throw Error('Choose different shield and resume times.');
-    state.settings={name:data.name,goal:num(data.goal),shutdown:data.shutdown,weekends:data.weekends==='on',shield:data.shield==='on',resume:data.resume,shieldWeekends:data.shieldWeekends==='on'};
+    state.settings={name:data.name,goal:num(data.goal),shutdown:data.shutdown,weekends:data.weekends==='on',captureShortcut:data.captureShortcut==='on',shield:data.shield==='on',resume:data.resume,shieldWeekends:data.shieldWeekends==='on'};
     if(shieldOn()) leaveRoom(false);
     return commit('Preferences saved.');
   }
@@ -1489,7 +1527,11 @@ const actions={
   ...quickstartActions,
   ...calendarActions,
   page:go,
-  menu:()=>{menuOpen=!menuOpen;render();$('.menu-toggle',workspace)?.focus();},
+  menu:()=>{
+    menuOpen=!menuOpen;render();
+    const target=menuOpen&&mobileMenuMedia.matches?$('.sidebar .nav-button.active',workspace)||$('.sidebar .nav-button',workspace):$('.menu-toggle',workspace);
+    if(availableControl(target)) target.focus();
+  },
   quick:()=>quickTaskDialog(),
   new:value=>value==='tasks'?quickTaskDialog():editDialog(value),
   edit:value=>editDialog(...split(value)),
@@ -1650,8 +1692,8 @@ document.addEventListener('keydown',event=>{
     adjustMinutes(event.target,event.key==='ArrowUp'?10:-10);
     return;
   }
-  if(event.key.toLowerCase()==='c'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&!event.repeat&&!modal.open&&
-    !event.target.closest('input,textarea,select,[contenteditable="true"]')){
+  if(state.settings.captureShortcut!==false&&event.key.toLowerCase()==='c'&&!event.defaultPrevented&&!event.isComposing&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&!event.repeat&&!workspace.hidden&&!document.querySelector('dialog[open]')&&
+    !event.target.closest('input,textarea,select,[contenteditable],[role="textbox"]')){
     event.preventDefault();quickTaskDialog();return;
   }
   if(event.key==='Escape'&&!modal.open) {
