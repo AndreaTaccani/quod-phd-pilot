@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "build": "node accounts/build.mjs",
-    "test": "node --test accounts/test/database.test.mjs",
-    "test:browser": "node accounts/test/browser.mjs"
+    "test": "node --test accounts/test/database.test.mjs tests/*.test.mjs",
+    "test:browser": "node accounts/test/browser.mjs && node tests/workspace.browser.mjs",
+    "test:workspace": "node tests/workspace.browser.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2"

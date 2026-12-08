@@ -13,13 +13,14 @@ if ((!localTest && endpoint.protocol!=='https:') || endpoint.username || endpoin
 }
 const files=new Map();
 const read=name=>fs.readFile(path.join(root,name),'utf8');
-for(const name of ['app.html','app.js','app.css','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
+for(const name of ['app.html','app.js','app.css','productivity.js','calendar.js','calendar.css','quickstart.js','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
   files.set(name,await fs.readFile(path.join(root,name)));
 }
 const templates=await read('accounts/shell.html');
 const app=await read('app.html');
-const scripts=[...app.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match=>match[1].split('?')[0]);
-if(scripts.length!==5) throw Error('Review the workspace script list before building.');
+const scripts=[...app.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match=>match[1].split('?')[0].replace(/^\.\//,''));
+const expectedScripts=['productivity.js','quod.js','workflows.js','planning.js','calendar.js','quickstart.js','recovery.js','app.js'];
+if(JSON.stringify(scripts)!==JSON.stringify(expectedScripts)) throw Error('Review the workspace script list before building.');
 files.set('app.html',app.replace(/<script src="[^"]+" defer><\/script>/g,'')
   .replace('</head>','<link rel="stylesheet" href="./account.css"><meta name="referrer" content="no-referrer"></head>')
   .replace('<div id="workspace"></div>',templates+'<div id="workspace"></div>')
@@ -30,10 +31,10 @@ for(const name of await fs.readdir(path.join(root,'node_modules/@supabase/supaba
 }
 files.set('account-config.js','window.quodConfig='+JSON.stringify({url:endpoint.origin,key,scripts})+';');
 for(const name of ['index.html','welcome.html']){
-  files.set(name,files.get(name).toString().replace('>Open Quod<','>Sign in<')
-    .replace('Quod saves your plan, notes, and research log in your browser.', 'Sign in to save your projects, notes, and research log to your private account and open them on another device.')
+  files.set(name,files.get(name).toString()
+    .replace('Quod saves your plan, notes, and research log in your browser.', 'Start on this device. Sign in whenever you want to save your workspace to a private account and use it on another device.')
     .replace('</footer>', '<a href="./privacy">Privacy policy</a></footer>')
-    .replace('Workspace data stays in your browser','Private account with cloud saving'));
+    .replace('Workspace data stays in your browser','Start without an account · Optional cloud saving'));
 }
 const hash=createHash('sha256');
 for(const data of files.values()) hash.update(data);

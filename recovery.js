@@ -3,7 +3,7 @@
 let recoveryDb, lastRecoveryRaw, recoveryOptions=[], recoveryAvailable=false;
 let sampleIds;
 function workspaceHasWork(value) {
-  if(value.support.pilot||value.support.captures.length||value.rest.length||value.workHours.target||value.settings.name) return true;
+  if(value.calendar?.events?.length||value.support.pilot||value.support.captures.length||value.rest.length||value.workHours.target||value.settings.name) return true;
   if(!value.sample) return collections.some(key=>value[key].length);
   if(!sampleIds){
     const sample=makeSample();
