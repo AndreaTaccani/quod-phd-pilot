@@ -19,8 +19,8 @@ const draftStages = ['Outline','First draft','Revision','Polishing','Complete'];
 const cvKinds = ['Talk','Paper accepted','Guest lecture','Award','Other CV item'];
 const logKinds = ['Effort','Learning','Negative result','Reflection','Task done','Focus','Writing','Reading','Shutdown','Milestone done','Chapter cleared',...cvKinds];
 const pages = [
-  ['WORKSPACE',[['today','Today','sun'],['tasks','Horizon','map'],['projects','Projects','columns'],['roadmap','Roadmap','checklist'],['focus','Focus & writing','timer']]],
-  ['RESEARCH',[['reading','Reading & notes','book'],['pipeline','Academic pipeline','columns'],['advisor','Advisor meetings','people'],['log','Research log','journal']]],
+  ['WORKSPACE',[['today','Today','sun'],['tasks','All tasks','map'],['projects','Projects','columns'],['calendar','Calendar','calendar'],['roadmap','Roadmap','checklist'],['focus','Focus & writing','timer']]],
+  ['RESEARCH',[['reading','Library','book'],['pipeline','Academic pipeline','columns'],['advisor','Advisor meetings','people'],['log','Progress','journal']]],
   ['SUPPORT',[['room','Co-working room','people'],['wellbeing','Wellbeing','leaf'],['settings','Settings & export','settings']]]
 ];
 const pageNames = Object.fromEntries(pages.flatMap(group => group[1].map(([key,label]) => [key,label])));
@@ -91,7 +91,7 @@ const collectionItems = collection => collection==='projectSections'?state.proje
 const find = (collection,key) => collectionItems(collection).find(item=>item.id===key);
 function focusDefaults() { return {preset:25, breakPreset:5, sessionPreset:0, mode:'focus', taskId:'', freeLabel:'', status:'idle', remaining:1500, elapsed:0, anchor:0, end:0}; }
 function blank() {
-  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),sample:false};
+  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
 }
 function makeSample() {
   const s=blank();
@@ -161,7 +161,7 @@ function validated(data) {
   const config=data.settings||{};
   const focus={...focusDefaults(),...data.focus};
   if(!['idle','running','paused'].includes(focus.status)||!['focus','break'].includes(focus.mode)||!Number.isFinite(focus.remaining)||!Number.isFinite(focus.end)) Object.assign(focus,focusDefaults());
-  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours)};
+  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
 }
 let stored=true,loadError=false,storageRaw=null,storageIssue='',starterOnly=false;
 function loadState(){
@@ -228,12 +228,16 @@ function notify(message) {
   toastHandle=setTimeout(()=>{toast.hidden=true;},4600);
 }
 function nav() {
-  return '<aside class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">PhD workspace</span></span></button><nav aria-label="Main navigation">'+
-    pages.map(([label,links])=>'<div class="nav-group"><p class="nav-label">'+label+'</p>'+links.map(([key,name,icon])=>'<button type="button" class="nav-button'+(active===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':'')+'>'+glyph(icon)+e(name)+'</button>').join('')+'</div>').join('')+
-    '</nav><div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+ (stored ? (window.quodAccount?'Private account':'Private · saved on this device') : 'Changes need a backup')+'</span></div></aside>';
+  const primary=[['today','Today','sun'],['projects','Projects','columns'],['reading','Library','book'],['calendar','Calendar','calendar'],['log','Progress','journal']];
+  const selected=primarySection(active);
+  return '<aside class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">Room for your research</span></span></button><nav aria-label="Main navigation">'+
+    primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':'')+'>'+glyph(icon)+e(name)+'</button>').join('')+
+    '</nav><details class="nav-more"><summary>More tools</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(name,'page',key,'nav-button',icon)).join('')+'</details>'+
+    '<div class="sidebar-settings">'+button('Settings & export','page','settings','nav-button','settings')+'</div>'+
+    '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+(stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup')+'</span></div></aside>';
 }
 function header() {
-  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><span>My workspace</span>'+glyph('chevron')+'<strong>'+e(pageNames[active])+'</strong></div><div class="top-actions"><time class="top-date" datetime="'+today()+'">'+e(displayDate(today(),{weekday:'short',month:'short',day:'numeric'}))+'</time>'+button('Capture','quick-capture','','primary','plus')+button('Quick add','quick','','secondary')+'</div></header>';
+  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(pageNames[active])+'</strong></div><div class="top-actions">'+button('Add task','quick-task','','primary','plus')+'</div></header>';
 }
 function heading(title, subtitle, action='', kicker='') {
   return '<header class="page-head"><div>'+(kicker?'<p class="eyebrow date-heading">'+e(kicker)+'</p>':'')+'<h1 tabindex="-1">'+e(title)+'</h1>'+txt(subtitle,'')+'</div>'+action+'</header>';
@@ -287,37 +291,38 @@ function timerPanel(full=false) {
     iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus',running?'pause':'start','','primary',running?'pause':'play')+
     (f.status==='idle' ? (isBreak?button('Skip break','skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+'</div></section>';
 }
-function firstBlockForm() {
-  const minutes=Math.max(1,Math.min(30,researchBudget(today())||30));
-  return '<section class="panel first-block"><h2>Plan your first research block</h2><form data-form="first-block">'+
-    field('What do you want to finish?','title','',{required:true,placeholder:'Summarize one section of a paper'})+
-    '<div class="first-block-options">'+field('How many minutes?','minutes',minutes,{type:'number',min:1,max:1440,required:true})+
-    field('Work date','date',today(),{type:'date',min:today(),required:true})+'</div>'+
-    '<p role="alert" data-error hidden></p><button class="btn primary" type="submit">Add to my plan</button></form></section>';
-}
+function firstBlockForm() { return quickTaskPanel(); }
 function dash() {
   if(zoom==='week') return weekView();
   if(zoom!=='day') return planningZoom();
-  const todayTasks=currentPlan();
-  const next=nextPlanTask();
-  const budget=researchBudget(today());
-  const firstFree=plannedResearchMinutes(todayTasks)<budget?'deep':todayTasks.filter(t=>!researchBlock(t)).length<maintenanceLimit?'small':'';
-  const finished=state.logs.some(item=>item.kind==='Shutdown'&&item.date===today());
-  const firstBlock=!exampleWorkspace && !collections.some(key=>state[key].length) && !state.rest.length;
+  const tasks=currentPlan(), next=tasks.find(t=>t.status==='Next');
+  const budget=researchBudget(today()), planned=researchCommitmentFor(today()).committedMinutes;
   const date=displayDate(today(),{weekday:'long',month:'long',day:'numeric'});
-  return '<header class="page-head day-heading"><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1>'+zoomButtons()+'</header>'+
-    (firstBlock?firstBlockForm():
-    '<section class="hero"><div class="hero-content"><p class="eyebrow">'+glyph('leaf')+' Daily focus</p><h2>Finish the work that matters.</h2><p>'+
-    (next?'Next step · '+e(next.title):firstFree?'Choose the work you want to make room for.':'Today’s plan is complete.')+'</p>'+
-    (next?button(state.focus.status==='idle'?'Start this focus':'Open focus timer','start-planned',next.id,'secondary','play')+button('Get unstuck','friction',next.id,'ghost','leaf'):
-      firstFree?button(firstFree==='deep'?'Add research block':'Add a small task','new-slot',firstFree,'secondary','plus'):button('See what you finished','page','log','secondary','check'))+'</div></section>')+
-    '<div class="grid dashboard-grid">'+panel('Today’s plan',slotRows()+decisionDrawer()+'<div class="section-rule"></div>'+
-    '<div class="inline wrap-inline">'+button('Open Horizon','all-tasks','','ghost','map')+(state.support.pilot?button('Pilot week','pilot-week','','ghost','calendar'):'')+'</div>',
-    {description:researchPlanSummary(todayTasks,budget)})+
-    '<div class="stack">'+timerPanel()+'<section class="panel warm shutdown-card"><span class="soft-icon">'+glyph('moon')+'</span><div><h3>'+ (finished?'Day closed':'Daily shutdown')+'</h3><p class="meta">'+ (finished?'Your next step is saved.': e(state.settings.shutdown)+' · Make a plan to return')+'</p></div>'+button(finished?'Review':'Close day','shutdown','','secondary')+'</section>'+workHoursPanel()+'</div></div>'+
-    '<div class="section-gap">'+finishFeed()+'</div>';
+  const first=!state.tasks.length;
+  const activeTimer=state.focus.status!=='idle';
+  const rest=workRestDay(today());
+  const over=planned>budget;
+  const ratio=budget?Math.min(100,Math.round(planned/budget*100)):planned?100:0;
+  const nextCard=next?'<section class="next-card"><p class="eyebrow">Up next</p><h2>'+e(next.title)+'</h2>'+txt([taskProject(next)?.title,workDuration(num(next.minutes))].filter(Boolean).join(' · '),'muted')+
+    (next.doneLooks&&next.doneLooks!==next.title?txt('Done when '+next.doneLooks,'meta compact'):'')+
+    '<div class="inline wrap-inline compact">'+button(activeTimer?'Open timer':'Start working',activeTimer?'show-timer':'start-planned',next.id,'primary','play')+
+    button('Make it easier to start','friction',next.id,'ghost')+'</div></section>':'';
+  const open=tasks.filter(t=>t.status!=='Done'), done=tasks.filter(t=>t.status==='Done');
+  return '<header class="page-head day-heading"><div><p class="eyebrow">Today</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button('Calendar','page','calendar','secondary','calendar')+'</header>'+
+    '<div class="today-layout"><div class="today-main stack">'+(first?quickTaskPanel():nextCard+quickTaskPanel(true))+
+    (!first?panel('Your day',open.length?open.map(t=>taskRow(t)).join(''):empty('Nothing planned for today. Add a task or choose from your saved work.'),{action:button('Suggest my day','suggest-day','','secondary','spark')}):'')+
+    (done.length?'<details class="completed-today"><summary>'+done.length+' completed today</summary>'+done.map(t=>taskRow(t)).join('')+'</details>':'')+
+    smartSuggestionsPanel()+resumeWorkPanel()+
+    '<div class="today-links">'+button('All tasks','page','tasks','ghost','map')+button('Projects','page','projects','ghost','columns')+button('Close day','shutdown','','ghost','moon')+'</div></div>'+
+    '<aside class="today-side stack">'+panel('Research time','<div class="budget-top"><strong>'+e(workDuration(budget))+'</strong>'+button('Adjust','work-day',today(),'ghost')+'</div>'+
+      '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Planned research time"></progress>'+txt(researchPlanSummary(tasks,budget),'meta')+
+      txt(rest?'Marked as a rest day. You can still add work if you choose.':workBudgetExplanation(today()),'meta compact')+
+      (over?txt('Recorded and reserved time is above this budget. You can shorten a task or move it to another day.','meta compact'):'')+
+      (!first?button('Suggest my day','suggest-day','','ghost','spark'):'')+
+      '<details class="compact"><summary>Working hours</summary>'+button('Teaching & work hours','work-hours','','ghost')+'</details>')+
+    (activeTimer||!first?'<div id="today-timer">'+timerPanel()+'</div>':'')+todayCalendarPanel()+
+    (state.logs.length?finishFeed():'')+'</aside></div>';
 }
-
 
 function pagedTaskList(items,key,label,format) {
   const last=Math.max(0,Math.ceil(items.length/taskPageSize)-1);
@@ -384,7 +389,7 @@ function tasksView() {
   const filtered=horizonMatches();
   const waiting=state.tasks.filter(t=>!t.archivedAt&&t.status==='Waiting');
   const search=field('Search actions','horizonSearch',horizonQuery,{type:'search',placeholder:'Search titles, notes, projects, or sections'});
-  return heading('Horizon','Keep future work, dependencies, and ideas here until you choose a work date.',button('Add an action','new','tasks','primary','plus'))+
+  return heading('All tasks','Keep work here until you are ready to plan it.',button('Add task','quick-task','','primary','plus'))+
     filters(['All roles',...roles],taskFilter.role,'role-filter')+filters(['All statuses',...taskStages],taskFilter.stage,'task-filter')+
     (['Teaching','Service'].includes(taskFilter.role)?'<div class="flow-toolbar">'+button('Switch to deep research','research','','secondary','leaf')+'</div>':'')+
     '<div class="grid"><div class="stack">'+panel('Actions',search+'<p class="meta" id="horizon-match-count" role="status">'+e(horizonMatchText(filtered))+'</p>'+
@@ -426,7 +431,7 @@ function readingView() {
     related.map(n=>'<div class="reading-note">'+button(n.title,'edit',frag('notes',n.id),'ghost','link')+'</div>').join('')+'</div>'+
     '<div class="row-actions">'+iconButton('Add linked note','link','paper-note',item.id)+edit('reading',item)+'</div></div>';
   }).join('');
-  return heading('Reading & notes','Triage each source and connect useful ideas to your research.',button('Add reference','new','reading','primary','plus'))+
+  return heading('Library','Papers, books and notes for your research.',button('Add reference','new','reading','primary','plus'))+
     '<div class="inline wrap-inline" style="margin-bottom:15px">'+button('Import BibTeX','bib-import','','secondary','download')+button('Zotero sync','zotero','','secondary','link')+'</div>'+
     filters(['All',...readStages],readFilter,'read-filter')+'<div class="grid">'+panel('Reading queue',progress+(readingRows||empty('Add or import a reference to start triage.')))+
     '<div class="stack">'+(reviewPanel()?panel('Papers to review',reviewPanel(),{className:'subtle'}):'')+panel('Linked notes',notes.length?notes.map(n=>{
@@ -503,7 +508,7 @@ function stats(items) {
 }
 function logView() {
   const items=state.logs.filter(x=>logFilter==='All entries'||(logFilter==='CV'&&cvKinds.includes(x.kind))||(logFilter==='Learning & setbacks'&&['Learning','Negative result','Reflection'].includes(x.kind))||(logFilter==='Effort'&&num(x.minutes)>0)).sort(recentOrder);
-  return heading('Research log','Keep a record of effort, findings, and achievements as they happen.',button('Add log entry','new','logs','primary','plus'))+
+  return heading('Progress','Your work, findings and achievements.',button('Add log entry','new','logs','primary','plus'))+
     stats(state.logs.filter(item=>thisWeek(item.date)))+
     filters(['All entries','Effort','Learning & setbacks','CV'],logFilter,'log-filter')+
     panel(logFilter==='CV'?'Academic CV':'Progress history',items.map(item=>listRow(item.title,'<div class="task-meta">'+badge(item.kind,item.kind==='Negative result'?'wait':'')+
@@ -555,7 +560,7 @@ function settingsView() {
     pair(field('Work resumes at','resume',state.settings.resume,{type:'time',required:true}),tick('shieldWeekends','Keep the shield on during weekends',state.settings.shieldWeekends))+
     '<div>'+button('Save preferences','submit','','primary')+'</div></form>')+
     panel('Research work hours',button('Work hours settings','work-hours','','secondary'))+
-    panel('Back up & export',txt(window.quodAccount?'Your account syncs across devices. Download a JSON backup for an independent copy.':'Workspace data stays in this browser. Use a JSON backup to move it to another device, copy, or browser.','muted')+
+    panel('Back up & export',txt(window.quodAccount&&!window.quodAccount.guest?'Your account syncs across devices. Download a JSON backup for an independent copy.':'Workspace data stays in this browser. Use a JSON backup to move it to another device, copy, or browser.','muted')+
     '<div class="inline wrap-inline section-gap">'+button('JSON backup','backup','','primary','download')+button('Recover workspace','recover-workspace','','secondary')+button('Restore backup','restore','','secondary')+button('Markdown','markdown-export','','secondary')+
     button('CSV','csv-export','','secondary')+button('BibTeX','bib-export','','secondary')+button('Calendar','calendar-export','','secondary')+button('Academic CV','cv-export','','secondary')+'</div>')+
     panel('Workspace setup',txt('The example opens separately from this workspace.','muted')+'<div class="inline wrap-inline section-gap">'+button('Start blank','reset','blank','secondary')+
@@ -566,9 +571,10 @@ function settingsView() {
     '<div class="compact">'+button('Switch off now','shield-now','','secondary','moon')+'</div>')+panel('Offline & connections',txt('The downloaded HTML works offline. The web version is available offline after it loads and caches its files. Zotero sync and source links need a connection.','muted')+
     '<div class="compact">'+button('Zotero sync','zotero','','secondary','link')+'</div>')+'</div>';
 }
-const views={today:dash,tasks:tasksView,projects:projectsView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
+const views={today:dash,calendar:calendarView,tasks:tasksView,projects:projectsHomeView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
 function render() {
   renderWorkspace();
+  allQuickTaskPreviews();
   window.quodAccount?.mountStatus?.();
 }
 function renderWorkspace() {
@@ -607,7 +613,7 @@ function renderWorkspace() {
     '<main id="main" class="main">'+(!stored?'<div class="callout warning storage-warning">'+e(storageIssue)+'<div class="inline wrap-inline compact">'+button('Download backup','backup','','secondary','download')+(storageRaw!==null?button('Load saved workspace','reload-storage','','secondary'):'')+'</div></div>':'')+
     (exampleWorkspace?'<div class="callout">Example workspace <a class="inline-link" href="?">Open my workspace</a></div>':'')+
     (starterOnly?'<div class="callout">This browser had only the starter example. If you expected your work, check recovery.'+
-      '<div class="compact">'+button('Recover workspace','recover-workspace','','secondary')+'</div></div>':'')+views[active]()+'</main></div></div>';
+      '<div class="compact">'+button('Recover workspace','recover-workspace','','secondary')+'</div></div>':'')+contextNavigation()+views[active]()+'</main></div></div>';
 }
 function go(page) {
   if (!views[page]||shieldOn()||(researchLock&&page!=='focus')) return;
@@ -627,7 +633,7 @@ function field(label,name,value='',opts={}) {
     (['text','url','password','search','email'].includes(type)?attr('maxlength',maxLength):'')+(required?' required':'')+'></label>';
   if(type!=='number'||!['minutes','actualMinutes','returnMinutes','preset','breakPreset','research'].includes(name)) return control;
   return '<div class="minute-field">'+control+
-    '<div class="minute-buttons" role="group" aria-label="'+e(label)+'">'+
+    '<div class="minute-buttons" role="group" aria-label="'+e(label+' adjustments')+'">'+
     '<button type="button" class="btn secondary" data-minute-delta="-10" aria-label="Subtract 10 minutes">−10</button>'+
     '<button type="button" class="btn secondary" data-minute-delta="10" aria-label="Add 10 minutes">+10</button></div></div>';
 }
@@ -640,7 +646,7 @@ function options(choices,current) {
     return '<option value="'+e(key)+'"'+(String(key)===String(current??'')?' selected':'')+'>'+e(label)+'</option>';
   }).join('');
 }
-const select = (label,name,choices,value='') => '<label class="field">'+e(label)+'<select name="'+name+'">'+options(choices,value)+'</select></label>';
+const select = (label,name,choices,value='') => '<label class="field">'+e(label)+'<select name="'+name+'" aria-label="'+e(label)+'">'+options(choices,value)+'</select></label>';
 const tick = (name,label,on=false) => '<label class="tick"><input type="checkbox" name="'+name+'"'+(on?' checked':'')+'><span>'+e(label)+'</span></label>';
 const pair = (a,b) => '<div class="form-pair">'+a+b+'</div>';
 const refs = collection => [['','None'],...state[collection].map(x=>[x.id,x.title])];
@@ -680,8 +686,8 @@ function editDialog(collection,key='',preset={},isDraft=false) {
   const [label,headingLabel]=fieldNames[collection];
   let fields=field(collection==='tasks'?'Concrete action':collection==='projectSections'?'Section name':'Title','title',item.title,{required:true,
     placeholder:collection==='tasks'?'Chapter 2 · three claims to outline':collection==='projectSections'?'Part I · Foundations':''});
-  if(collection==='tasks') fields+=
-    pair(select('Role','role',researchLock?['Research']:roles,item.role||'Research'),field('Estimated minutes','minutes',item.minutes??45,{type:'number',min:1,max:720}))+
+  if(collection==='tasks') fields+='<details class="details-options"><summary>Timing, project and details</summary><div class="form-grid">'+
+    pair(select('Role','role',researchLock?['Research']:roles,item.role||'Research'),field('Estimated minutes','minutes',item.minutes??25,{type:'number',min:1,max:720}))+
     (state.projects.length?select('Project','project',[['','Use the milestone’s project, if any'],...refs('projects').slice(1)],item.project):'')+
     taskSectionField(item)+
     taskPlanningFields(item)+
@@ -690,7 +696,7 @@ function editDialog(collection,key='',preset={},isDraft=false) {
     pair(select('Roadmap milestone','milestone',refs('milestones'),item.milestone),select('Repeat after completion','repeat',['None','Daily','Weekly','Monthly'],item.repeat||'None'))+
     pair(field('Waiting on','waiting',item.waiting,{placeholder:'Person, feedback, or decision'}),select('CV entry on completion','cvType',[['','None'],...cvKinds],item.cvType))+
     area('Next action or notes','details',item.details,'Open the draft and outline three claims')+'</div></details>'+
-    (preset.fromCapture?'<input type="hidden" name="fromCapture" value="'+e(preset.fromCapture)+'">':'');
+    (preset.fromCapture?'<input type="hidden" name="fromCapture" value="'+e(preset.fromCapture)+'">':'')+'</div></details>';
   if(collection==='projects') fields+=select('Status','status',milestoneStages,item.status||'Planned')+
     area('What do you want this project to produce?','outcome',item.outcome,'A preprint, a chapter draft, or a validated method');
   if(collection==='projectSections') fields+='<input type="hidden" name="project" value="'+e(item.project)+'">';
@@ -716,6 +722,7 @@ function editDialog(collection,key='',preset={},isDraft=false) {
     '<div data-grant-fields'+(isGrant(item)||(!item.kind&&pipelineFilter==='Grants & fellowships')?'':' hidden')+'>'+area('Prep steps · days before deadline | action','prep',item.prep??prepDefault)+'</div>';
   if(collection==='meetings') fields+=
     pair(field('Date','date',item.date,{type:'date'}),field('Attendees','attendees',item.attendees))+
+    pair(field('Start time (optional)','startTime',item.startTime,{type:'time'}),field('Meeting minutes','minutes',item.minutes??30,{type:'number',min:1,max:720}))+
     area('Questions','questions',item.questions,'What should I prioritize? What counts as done?')+
     area('Materials and links','materials',item.materials,'Figures, drafts, or papers to bring')+
     area('Notes and next actions','notes',item.notes,'Use one line per action to convert it to a task.');
@@ -767,10 +774,10 @@ function startTimer() {
   if(f.status==='idle'&&f.mode==='focus'){
     if(selected&&!focusableTask(selected)) selectedFocus('');
     else if(selected&&!hasText(selected.title)) return resetPlanDialog(selected.id);
-    else if(selected&&dueForReview(selected)) return frictionDialog(selected.id);
     const task=find('tasks',f.taskId);
     f.sessionTitle=task?.title||'Focus session';
     f.sessionRole=roleOfTask(task);
+    f.sessionStartedAt=Date.now();
   }
   const now=Date.now();
   f.anchor=now; f.end=now+f.remaining*1000; f.status='running';
@@ -787,7 +794,7 @@ function pauseTimer() {
 }
 function pristineTimer(mode) {
   const f=state.focus;
-  Object.assign(f,{mode,status:'idle',sessionPreset:0,remaining:(mode==='break'?f.breakPreset:f.preset)*60,elapsed:0,anchor:0,end:0,sessionTitle:'',sessionRole:''});
+  Object.assign(f,{mode,status:'idle',sessionPreset:0,remaining:(mode==='break'?f.breakPreset:f.preset)*60,elapsed:0,anchor:0,end:0,sessionTitle:'',sessionRole:'',sessionStartedAt:0});
 }
 function finishTimer(auto=false) {
   const f=state.focus;
@@ -798,7 +805,7 @@ function finishTimer(auto=false) {
     const task=find('tasks',f.taskId);
     const log={id:id(),kind:'Focus',title:f.sessionTitle||task?.title||f.freeLabel||'Focus session',
       date:auto&&f.end?localDate(new Date(f.end)):today(),minutes:Math.max(1,Math.round(elapsed/60)),seconds:elapsed,
-      task:f.taskId,role:f.sessionRole||roleOfTask(task),private:(f.sessionRole||roleOfTask(task))==='Personal',
+      task:f.taskId,role:f.sessionRole||roleOfTask(task),startedAt:f.sessionStartedAt||undefined,startTime:f.sessionStartedAt?new Date(f.sessionStartedAt).toTimeString().slice(0,5):'',private:(f.sessionRole||roleOfTask(task))==='Personal',
       blockCompleted:!!(auto||f.status==='running'&&Date.now()>=f.end),created:Date.now()};
     state.logs.push(log);
     state.support.park={id:log.id,task:f.taskId};
@@ -890,17 +897,16 @@ function saveRecord(formElement,data) {
       if(!section) throw Error('Choose a section in this project.');
       item.project=section.project;
     }
-    item.minutes=num(item.minutes);
+    item.minutes=num(item.minutes)||25;
+    if(!item.status) item.status='Next';
     item.actualMinutes=num(data.actualMinutes);
     const completedSlot=current?.status==='Done'&&item.status==='Done'&&current.planDate;
     if(completedSlot)Object.assign(item,{planDate:current.planDate,planKind:taskKind(current),role:current.role});
     if(item.planDate&&item.planDate!==current?.planDate&&!validDay(item.planDate)) throw Error('Choose a valid work date.');
     if(taskKind(item)!=='small'&&!researchBlock(item)) throw Error('Choose a maintenance task for this role.');
-    if(!current&&taskKind(item)==='deep')checkGoalPlan(item);
     if(item.planDate&&!completedSlot){
       ensureSlot(item,item.planDate);
     }
-    if(Boolean(item.obstacle)!==Boolean(item.response)) throw Error('Complete both parts of the if–then plan or clear them.');
     if(item.planDate!==current?.planDate) item.primaryDay='';
     if(item.date!==current?.date) item.reviewedDue='';
     if(item.status==='Next'&&current?.status==='Waiting') item.waiting='';
@@ -1318,6 +1324,9 @@ function readForm(element) {
 async function handleSubmit(target) {
   const method=target.dataset.form;
   const data=readForm(target);
+  if(target._submitIntent) data.intent=target._submitIntent;
+  if(await quickstartSubmit(method,target,data)) return;
+  if(await calendarSubmit(method,target,data)) return;
   if(await quodSubmit(method,target,data)) return;
   if(await supportSubmit(method,target,data)) return;
   if(method==='first-block'){
@@ -1418,6 +1427,7 @@ document.addEventListener('submit',async event=>{
   if(notice) notice.hidden=true;
   clearGoalError(target);
   try{
+    target._submitIntent=event.submitter?.value||'';
     await handleSubmit(target);
   } catch(error) {
     if(error instanceof GoalPlanError&&showGoalError(target,error)) return;
@@ -1428,6 +1438,7 @@ document.addEventListener('submit',async event=>{
 });
 document.addEventListener('input',event=>{
   const input=event.target;
+  if(input.closest('[data-form="quick-task"]')) updateQuickTaskPreview(input.form);
   if(input.name==='idea'&&input.closest('[data-form="fast-capture"]')) updateCapturePreview(input.form);
   if(input.name==='horizonSearch'&&input.closest('#workspace')){
     horizonQuery=input.value;
@@ -1475,10 +1486,12 @@ function quick() {
 const actions={
   ...quodActions,
   ...supportActions,
+  ...quickstartActions,
+  ...calendarActions,
   page:go,
   menu:()=>{menuOpen=!menuOpen;render();$('.menu-toggle',workspace)?.focus();},
-  quick,
-  new:value=>editDialog(value),
+  quick:()=>quickTaskDialog(),
+  new:value=>value==='tasks'?quickTaskDialog():editDialog(value),
   edit:value=>editDialog(...split(value)),
   close:closeDialog,
   submit:(_value,buttonElement)=>buttonElement.closest('form')?.requestSubmit(),
@@ -1493,15 +1506,15 @@ const actions={
   'focus-task':openFocusTask,
   'toggle-task':toggleTask,
   'project-milestone':value=>editDialog('milestones','',{project:value}),
-  'project-action':value=>editDialog('tasks','',{project:value}),
+  'project-action':value=>quickTaskDialog({project:value}),
   'project-section':value=>editDialog('projectSections','',{project:value}),
   'section-action':value=>{
     const section=find('projectSections',value);
-    if(section) editDialog('tasks','',{project:section.project,section:section.id});
+    if(section) quickTaskDialog({project:section.project,section:section.id});
   },
   'work-hours':workHoursDialog,
   'work-day':workDayDialog,
-  'milestone-task':value=>editDialog('tasks','',{milestone:value}),
+  'milestone-task':value=>quickTaskDialog({milestone:value,project:find('milestones',value)?.project||''}),
   'milestone-tasks':value=>{
     const milestone=find('milestones',value);
     dialog(milestone.title,state.tasks.filter(t=>!t.archivedAt&&t.milestone===value).map(t=>taskRow(t,true)).join(''));
@@ -1509,7 +1522,7 @@ const actions={
   'paper-note':value=>editDialog('notes','',{paper:value}),
   'plan-reading':key=>{
     const paper=find('reading',key);
-    if(paper) editDialog('tasks','',{title:paper.title.slice(0,180),role:'Research',planKind:'reading',minutes:defaultBlockMinutes(today(),30),planDate:today(),paper:key,milestone:paper.reviewMilestone});
+    if(paper) quickTaskDialog({title:'Read '+paper.title.slice(0,180),role:'Research',planKind:'reading',minutes:defaultBlockMinutes(today(),30),planDate:today(),paper:key,milestone:paper.reviewMilestone});
   },
   decompose:openDecompose,
   shutdown:shutdownDialog,
@@ -1587,7 +1600,7 @@ const actions={
   'csv-export':csvExport,
   'bib-export':bibExport,
   'cv-export':cvExport,
-  'calendar-export':calendarExport,
+  'calendar-export':()=>calendarActions['calendar-export-all'](),
   'bib-import':()=>fileDialog('bib'),
   restore:()=>fileDialog('restore'),
   'recover-workspace':openRecovery,
@@ -1639,7 +1652,7 @@ document.addEventListener('keydown',event=>{
   }
   if(event.key.toLowerCase()==='c'&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!event.shiftKey&&!event.repeat&&!modal.open&&
     !event.target.closest('input,textarea,select,[contenteditable="true"]')){
-    event.preventDefault();captureDialog();return;
+    event.preventDefault();quickTaskDialog();return;
   }
   if(event.key==='Escape'&&!modal.open) {
     if(researchLock&&!shieldOn()&&!state.support.incubation) supportActions['exit-research']();
@@ -1649,6 +1662,7 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('change',event=>{
   const target=event.target;
+  if(target.closest('[data-form="quick-task"]')) updateQuickTaskPreview(target.form);
   supportChange(target);
   if(target.name==='role'&&target.value!=='Research'){
     const form=target.closest('form');
@@ -1724,6 +1738,7 @@ if(window.quodAccount){
   window.quodImportBackup=()=>fileDialog('restore');
   window.quodExportCurrent=()=>loadError&&storageRaw!==null?download(exportName('-original.json'),storageRaw,'application/json'):actions.backup();
   window.quodValidateWorkspace=raw=>validated(JSON.parse(raw));
+  window.quodCurrentWorkspace=()=>JSON.stringify(state);
   window.quodCloseRecovery=()=>recoveryDb?.then(db=>db.close()).catch(()=>{});
   window.quodDeviceSaved=()=>stored&&!loadError;
   window.quodApplyCloud=(raw,expected)=>{
@@ -1747,7 +1762,7 @@ if(window.quodAccount){
 }
 render();
 if(!loadError&&(!staticPilotHost||exampleWorkspace||storageRaw!==null&&!starterOnly)){save(); if(!stored) render();}
-const offerPilot=()=>{if(pilotInvite&&!(window.quodAccount&&!collections.some(key=>state[key].length))&&!modal.open&&!loadError&&!recoveryAvailable&&viewMode==='normal')joinPilotDialog();};
+const offerPilot=()=>{};
 if(checkingRecovery){
   getRecoveryOptions().then(copies=>{
     recoveryAvailable=copies.some(copy=>copy.workspace&&workspaceHasWork(copy.workspace));

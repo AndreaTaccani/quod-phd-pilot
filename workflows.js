@@ -167,8 +167,8 @@ function taskPlanningFields(item) {
   const date=item.planDate??'';
   return select('Block type','planKind',dayKinds,taskKind({...item,role:item.role||'Research'}))+
     (state.reading.length?'<div data-block-paper hidden>'+select('Reference (optional)','paper',refs('reading'),item.paper)+'</div>':'')+
-    goalFields(item,{open:taskKind({...item,role:item.role||'Research'})==='deep'})+
-    '<details class="details-options" open><summary>Planning and timing</summary><div class="form-grid">'+
+    '<details class="details-options"><summary>Outcome and obstacles (optional)</summary>'+goalFields(item,{open:taskKind({...item,role:item.role||'Research'})==='deep'})+'</details>'+
+    '<details class="details-options"><summary>Planning and timing</summary><div class="form-grid">'+
     pair(field('Planned work date','planDate',date,{type:'date'}),field('Planned start time','startTime',item.startTime,{type:'time'}))+
     pair(field('Work tag','tag',item.tag,{placeholder:'Drafting or DataCleaning',maxLength:48}),field('Actual total minutes','actualMinutes',num(item.actualMinutes)||'',{type:'number',min:1,max:10080}))+
     '<div data-estimate-hint>'+estimateHint(item.tag,item.minutes??45,item)+'</div></div></details>';
@@ -189,16 +189,14 @@ function openFocusTask(key) {
   if(!hasText(task.title)) return resetPlanDialog(key);
   if(state.focus.status!=='idle') return notify('Finish the current session to change its task.');
   if(!focusableTask(task)) return;
-  if(dueForReview(task)) return frictionDialog(key);
-  if(selectedFocus(key,true)){go('focus');commit('Focus selected.');}
+  if(selectedFocus(key,true)){zoom='day';go('today');startTimer();}
 }
 function startPlanned(key){
   const task=find('tasks',key);
   if(!canWork(task)) return;
-  if(state.focus.status!=='idle'){go('focus');return;}
+  if(state.focus.status!=='idle'){go('today');return;}
   if(!hasText(task.title)) return resetPlanDialog(key);
-  if(dueForReview(task)) return frictionDialog(key);
-  if(selectedFocus(key,true)){go('focus');startTimer();}
+  if(selectedFocus(key,true)){zoom='day';go('today');startTimer();}
 }
 
 function chooseStartBlock(kind) {
@@ -237,7 +235,7 @@ function startExisting(key,data) {
     if(data) throw error;
     dialog('Start this action',form('start-now',txt('Set up this action for Today.','muted')+
       field('Concrete action','title',task.title,{required:true})+
-      field('Planned minutes','minutes',num(task.minutes)|| (researchBlock(task)?30:15),{type:'number',min:1,max:researchBlock(task)?720:smallLimit,required:true})+
+      field('Planned minutes','minutes',num(task.minutes)|| (researchBlock(task)?30:15),{type:'number',min:1,max:720,required:true})+
       (taskKind(task)==='deep'&&!haveGoalPlan(task)?goalFields(task):''),'Start now','',task.id));
     const editor=$('form',modal);
     if(!(error instanceof GoalPlanError&&showGoalError(editor,error))){
@@ -765,7 +763,7 @@ const supportActions={
   'week-add':value=>{
     const pilot=state.support.pilot;
     const withinPilot=pilot&&value>=pilot.start&&value<=shift(pilot.start,6);
-    editDialog('tasks','',{planDate:value,milestone:withinPilot?pilot.milestone:''});
+    quickTaskDialog({planDate:value,milestone:withinPilot?pilot.milestone:''});
   },
   'pilot-week':()=>{if(state.support.pilot){weekStart=state.support.pilot.start;zoom='week';go('today');}},
   'pilot-setup':pilotSetup,
@@ -808,7 +806,7 @@ const supportActions={
       'Add to my plan','',log.id));
   },
   research:enterResearch,
-  'research-add':()=>editDialog('tasks','',{role:'Research',planDate:today()}),
+  'research-add':()=>quickTaskDialog({role:'Research',planDate:today()}),
   'exit-research':()=>{researchLock=false;state.support.researchLock=false;save();go('focus');},
   incubation:incubationDialog,
   insight:insightDialog,

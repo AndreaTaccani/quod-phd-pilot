@@ -72,7 +72,8 @@ function loadWorkHours(raw) {
     const teaching=workMinutes(day?.teaching), research=workMinutes(day?.research), budget=workMinutes(day?.budget);
     if(teaching!==null||research!==null||budget!==null) days[date]={teaching,research,budget};
   }
-  return {target:workMinutes(raw?.target)??0,teaching,days};
+  const teachingConfigured=teaching.map((minutes,index)=>raw?.teachingConfigured?.[index]===true||minutes>0);
+  return {target:workMinutes(raw?.target)??0,teaching,teachingConfigured,days};
 }
 function workDayIndex(date) {return (dateIn(date).getDay()+6)%7;}
 function workRestDay(date) {return state.rest.includes(date)||(state.settings.weekends&&workDayIndex(date)>=5);}
@@ -95,10 +96,14 @@ function workLogsByDay() {
 }
 function workDay(date,logs) {
   const override=state.workHours.days[date], logged=logs.get(date);
+  const weekday=workDayIndex(date);
+  const configured=state.workHours.teachingConfigured?.[weekday]||state.workHours.teaching[weekday]>0;
+  const learned=date>=today()&&override?.teaching==null&&!configured?QuodProductivity.suggestTeaching(date,{days:state.workHours.days,logs:state.logs,tasks:state.tasks,today:today(),restDays:state.rest}):null;
   return {
     date, rest:workRestDay(date),
     research:override?.research??(logged?.Research>0?Math.min(workLimit,Math.round(logged.Research)):null),
-    teaching:override?.teaching??Math.min(workLimit,Math.max(state.workHours.teaching[workDayIndex(date)],Math.round(logged?.Teaching??0)))
+    teaching:override?.teaching??Math.min(workLimit,Math.max(state.workHours.teaching[weekday],learned?.minutes||0,Math.round(logged?.Teaching??0))),
+    teachingBasis:learned?.reason||''
   };
 }
 function workHistory(logs) {
@@ -113,7 +118,7 @@ function typicalWork(days) {
   return {minutes:values.length%2?values[middle]:(values[middle-1]+values[middle])/2,count:values.length};
 }
 function suggestWork(day,history) {
-  if(day.rest||!state.workHours.target) return null;
+  if(day.rest) return {minutes:0,basis:'This is marked as a rest day.'};
   const similar=history.filter(prev=>Boolean(prev.teaching)===Boolean(day.teaching)&&Math.abs(prev.teaching-day.teaching)<=60);
   const weekday=typicalWork(similar.filter(prev=>workDayIndex(prev.date)===workDayIndex(day.date)));
   const comparable=weekday??typicalWork(similar);
@@ -122,9 +127,9 @@ function suggestWork(day,history) {
     return {minutes:Math.round(comparable.minutes/15)*15,basis:'Based on '+comparable.count+' recorded '+(weekday?workWeekdays[workDayIndex(day.date)]+'s like this one':teachingLabel)+'.'};
   }
   const usual=day.teaching?typicalWork(history.filter(prev=>!prev.teaching)):null;
-  const minutes=Math.round(Math.max(0,(usual?.minutes??state.workHours.target)-day.teaching)/15)*15;
+  const minutes=Math.round(Math.max(0,(usual?.minutes??(state.workHours.target||defaultResearchBudget))-day.teaching)/15)*15;
   const basis=usual?'Based on '+usual.count+' days without teaching, adjusted for teaching time.':
-    day.teaching?'Your starting target, adjusted for teaching time.':'Your starting target. Quod starts adapting after three comparable days with records.';
+    day.teaching?'Starting estimate, adjusted for teaching time.':state.workHours.target?'Your starting target. Quod adapts after three comparable recorded days.':'Starting estimate of 4 h. Quod adapts after three comparable recorded days.';
   return {minutes,basis};
 }
 function workDuration(minutes) {
@@ -141,29 +146,34 @@ function plannedResearchMinutes(tasks) {
   return tasks.filter(researchBlock).reduce((total,task)=>total+num(task.minutes),0);
 }
 function defaultBlockMinutes(date,minutes) {
-  const booked=plannedResearchMinutes(state.tasks.filter(task=>task.planDate===date&&onBoard(task)));
+  const booked=researchCommitmentFor(date).committedMinutes;
   const left=researchBudget(date)-booked;
   return left>0?Math.min(minutes,left):minutes;
 }
-function researchPlanSummary(tasks,budget) {
+function researchCommitmentFor(date) {
+  return QuodProductivity.researchCommitment({today:date,tasks:state.tasks,logs:state.logs,dailyResearchMinutes:state.workHours.days[date]?.research});
+}
+function researchPlanSummary(tasks,budget,date=today()) {
+  const commitment=researchCommitmentFor(date);
   const planned=plannedResearchMinutes(tasks);
-  return workDuration(planned)+' planned of '+workDuration(budget)+(planned>budget?' · '+workDuration(planned-budget)+' over budget':'');
+  const prefix=commitment.spentMinutes?workDuration(Math.round(commitment.spentMinutes))+' recorded · '+workDuration(Math.round(commitment.reservedMinutes))+' reserved':workDuration(planned)+' planned';
+  return prefix+' of '+workDuration(budget)+(commitment.committedMinutes>budget?' · '+workDuration(Math.ceil(commitment.committedMinutes-budget))+' over budget':'');
 }
 function workHoursPanel() {
   const logs=workLogsByDay(), day=workDay(today(),logs), suggestion=suggestWork(day,workHistory(logs));
-  const main=day.rest?'Rest day':suggestion?(suggestion.minutes?workDuration(suggestion.minutes)+' suggested for research':'No research time suggested'):'Set a starting target';
+  const main=day.rest?'Rest day':suggestion?(suggestion.minutes?workDuration(suggestion.minutes)+' suggested for research':'No research time suggested'):'Research time';
   const recorded=[day.teaching?workDuration(day.teaching)+' teaching':'',day.research!==null?workDuration(day.research)+' research recorded':''].filter(Boolean);
   return panel('Work hours',txt(main,'work-hours-value')+
     txt(recorded.join(' · '),'meta')+
-    txt(suggestion?.basis||(!state.workHours.target?'Set your usual research hours and add teaching time.':''),'meta compact')+
+    txt(suggestion?.basis||(!state.workHours.target?'A starting estimate is ready. Work hours are optional.':''),'meta compact')+
     '<div class="inline wrap-inline compact">'+button('Edit today’s hours','work-day',day.date,'secondary')+
-    button(state.workHours.target?'Work hours settings':'Set up work hours','work-hours','','ghost')+'</div>',{className:'subtle'});
+    button('Work hours settings','work-hours','','ghost')+'</div>',{className:'subtle'});
 }
 function workWeekSummary(date,tasks,logs,history) {
   const day=workDay(date,logs), suggestion=date>=today()?suggestWork(day,history):null;
   const summary=[day.rest?'Rest day':'',day.teaching?workDuration(day.teaching)+' teaching':'',
     suggestion?(suggestion.minutes?workDuration(suggestion.minutes)+' suggested research':'No research time suggested'):'',
-    date>=today()?researchPlanSummary(tasks,researchBudget(date,logs,history)):'',
+    date>=today()?researchPlanSummary(tasks,researchBudget(date,logs,history),date):'',
     day.research!==null?workDuration(day.research)+' research recorded':''].filter(Boolean);
   return '<div class="inline wrap-inline compact work-day-summary">'+txt(summary.join(' · '),'meta')+
     button('Edit hours','work-day',date,'ghost')+'</div>';
@@ -174,7 +184,7 @@ function workHoursDialog() {
   dialog('Work hours settings',form('work-hours',hoursField('Research hours on a day without teaching','target',target?target/60:'',{placeholder:'e.g. 4'})+
     txt('Quod learns from research time you log or enter as a daily total. It uses your suggested hours as the planning budget for research and reading. Leave the target blank for a starting budget of '+workDuration(defaultResearchBudget)+' before teaching. Days with no records and rest days stay out of the estimate.','meta')+
     '<fieldset class="goal-fields"><legend>Recurring teaching hours</legend><div class="form-pair">'+
-    workWeekdays.map((day,index)=>hoursField(day,'teaching'+index,teaching[index]?teaching[index]/60:'',{placeholder:'0'})).join('')+'</div></fieldset>',
+    workWeekdays.map((day,index)=>hoursField(day,'teaching'+index,state.workHours.teachingConfigured?.[index]||teaching[index]?teaching[index]/60:'',{placeholder:'0'})).join('')+'</div></fieldset>',
     'Save work hours'));
 }
 function workDayDialog(date) {
@@ -201,7 +211,8 @@ function saveWorkHours(method,target,data) {
   if(method==='work-hours'){
     const targetMinutes=minutes(data.target,60)??0;
     const teaching=workWeekdays.map((_,index)=>minutes(data['teaching'+index],60)??0);
-    Object.assign(state.workHours,{target:targetMinutes,teaching});
+    const teachingConfigured=workWeekdays.map((_,index)=>hasText(data['teaching'+index]));
+    Object.assign(state.workHours,{target:targetMinutes,teaching,teachingConfigured});
   } else {
     const date=target.dataset.key;
     if(!validDay(date)) throw Error('Choose a valid date.');
