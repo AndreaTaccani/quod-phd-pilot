@@ -295,7 +295,7 @@
         if(!Number.isFinite(begin)||!Number.isFinite(finish)||finish<=begin||finish<=startOfDay||begin>=endOfDay) continue;
         const first=new Date(begin), last=new Date(finish);
         left=begin<=startOfDay?0:first.getHours()*60+first.getMinutes();
-        right=finish>=endOfDay?1440:last.getHours()*60+last.getMinutes();
+        right=finish>=endOfDay?1440:last.getHours()*60+last.getMinutes()+((last.getSeconds()||last.getMilliseconds())?1:0);
       }
       if(right>left && right>start && left<end) result.push([Math.max(left,start),Math.min(right,end)]);
     }
@@ -404,7 +404,7 @@
     const end=minuteOfDay(options.workEnd||options.endTime)??1020;
     if(Number.isFinite(options.now) && localDay(options.now)===today) {
       const current=new Date(options.now);
-      start=Math.max(start,Math.ceil((current.getHours()*60+current.getMinutes())/5)*5);
+      start=Math.max(start,Math.ceil((current.getHours()*60+current.getMinutes()+current.getSeconds()/60+current.getMilliseconds()/60000)/5)*5);
     }
     const existing=tasks.filter(task=>task && !task.archivedAt && ['Next','Done'].includes(task.status) && task.planDate===today);
     const planned=existing.filter(task=>(task.role||'Research')==='Research').reduce((sum,task)=>sum+positive(task.minutes),0);

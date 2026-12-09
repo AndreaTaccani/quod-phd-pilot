@@ -49,4 +49,8 @@ npm run test:browser
 
 The account suite builds assets for a temporary local service, uses synthetic accounts and the real Supabase client, and covers guest transfer, signup, sign-in, offline saving, account isolation, and conflicts. The workspace suite covers task entry, timer start, optional details, planning previews, calendar handling, and desktop/mobile layouts. Screenshots are written to the ignored `test-artifacts/` directory. These tests do not verify real email delivery or production authentication. Run the production build with the intended Supabase settings before deploying. Test services are never part of the output.
 
+## Accessibility and stress checks
+
+Quod supports a visible keyboard focus indicator, larger interaction targets, mobile menu keyboard navigation, and reduced-motion preferences. Disable the single-letter C shortcut in Settings & export. The 100 seeded stress scenarios in `tests/stress.test.mjs` exercise parsing, calendar round trips, repeat imports, and conflict-free scheduling without any production data. They are part of `npm test`. The accessibility browser checks use the static workspace on a loopback server and are run with `npm run test:accessibility`. These checks do not constitute a complete WCAG conformance audit or production authentication test.
+
 The daily research budget is a target, not a maximum. Manual task creation, starting, and rescheduling keep the full chosen duration even when it exceeds the budget. The quick-entry preview and Today show the projected excess. Automatic day suggestions normally stay within the target; select **Include work beyond budget** to opt into additional suggestions that still fit available calendar slots. This does not change the stored budget.
