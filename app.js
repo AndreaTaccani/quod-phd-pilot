@@ -315,9 +315,9 @@ function dash() {
     smartSuggestionsPanel()+resumeWorkPanel()+
     '<div class="today-links">'+button('All tasks','page','tasks','ghost','map')+button('Projects','page','projects','ghost','columns')+button('Close day','shutdown','','ghost','moon')+'</div></div>'+
     '<aside class="today-side stack">'+panel('Research time','<div class="budget-top"><strong>'+e(workDuration(budget))+'</strong>'+button('Adjust','work-day',today(),'ghost')+'</div>'+
-      '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Planned research time"></progress>'+txt(researchPlanSummary(tasks,budget),'meta')+
+      '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Research time against budget" aria-valuetext="'+e(researchPlanSummary(tasks,budget))+'"></progress>'+txt(researchPlanSummary(tasks,budget),'meta')+
       txt(rest?'Marked as a rest day. You can still add work if you choose.':workBudgetExplanation(today()),'meta compact')+
-      (over?txt('Recorded and reserved time is above this budget. You can shorten a task or move it to another day.','meta compact'):'')+
+      (over?txt('Your budget is a target, not a limit. You can keep this plan, add more work, or move tasks to another day.','meta compact'):'')+
       (!first?button('Suggest my day','suggest-day','','ghost','spark'):'')+
       '<details class="compact"><summary>Working hours</summary>'+button('Teaching & work hours','work-hours','','ghost')+'</details>')+
     (activeTimer||!first?'<div id="today-timer">'+timerPanel()+'</div>':'')+todayCalendarPanel()+
@@ -1522,7 +1522,7 @@ const actions={
   'paper-note':value=>editDialog('notes','',{paper:value}),
   'plan-reading':key=>{
     const paper=find('reading',key);
-    if(paper) quickTaskDialog({title:'Read '+paper.title.slice(0,180),role:'Research',planKind:'reading',minutes:defaultBlockMinutes(today(),30),planDate:today(),paper:key,milestone:paper.reviewMilestone});
+    if(paper) quickTaskDialog({title:'Read '+paper.title.slice(0,180),role:'Research',planKind:'reading',minutes:30,planDate:today(),paper:key,milestone:paper.reviewMilestone});
   },
   decompose:openDecompose,
   shutdown:shutdownDialog,

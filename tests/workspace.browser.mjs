@@ -111,6 +111,31 @@ try {
   assert.equal(await page.evaluate(()=>state.tasks.find(task=>task.id==='future').planDate),'2026-12-09');
   assert.equal(await page.evaluate(()=>state.workHours.days[today()].budget),60);
 
+  // A 6-hour target is not a cap: keep the full hour when 5 h 30 min is reserved.
+  const savedBeforeOverBudget=await page.evaluate(()=>JSON.stringify(state));
+  await page.evaluate(()=>{
+    state=blank();state.settings.weekends=false;
+    state.workHours.days[today()]={budget:360,teaching:0,research:null};
+    state.tasks=[{id:'large-reservation',title:'Existing research',role:'Research',planKind:'deep',status:'Next',planDate:today(),minutes:330,startTime:'09:00'}];
+    go('today');commit();
+  });
+  const quickBudgetForm=page.locator('#workspace [data-form="quick-task"]');
+  await quickBudgetForm.locator('[name="idea"]').fill('Write the final proof for 1 hour');
+  assert.match(await quickBudgetForm.locator('[data-quick-budget]').textContent(),/6 h 30 min of 6 h budget.*30 min over budget/);
+  assert.equal(await quickBudgetForm.locator('button[value="add"]').isEnabled(),true);
+  await quickBudgetForm.locator('button[value="add"]').click();
+  await page.waitForFunction(()=>state.tasks.length===2);
+  assert.deepEqual(await page.evaluate(()=>[state.tasks.at(-1).minutes,state.tasks.at(-1).planDate,state.workHours.days[today()].budget,researchCommitmentFor(today()).committedMinutes]),[60,'2026-12-07',360,390]);
+  assert.match(await page.locator('.today-side').textContent(),/6 h 30 min of 6 h budget.*30 min over budget/);
+  await page.reload();
+  await page.waitForFunction(()=>typeof state!=='undefined'&&state.tasks.length===2&&!checkingRecovery);
+  assert.equal(await page.evaluate(()=>researchCommitmentFor(today()).committedMinutes),390);
+  // Reading presets also retain the full original estimate rather than clipping.
+  await page.evaluate(()=>{state.tasks=state.tasks.slice(0,1);state.tasks[0].minutes=350;state.reading=[{id:'source',title:'A paper',stage:'To skim'}];commit();actions['plan-reading']('source');});
+  assert.match(await modal.locator('[data-quick-preview]').textContent(),/30 min/);
+  await modal.getByRole('button',{name:'Close',exact:true}).click();
+  await page.evaluate(raw=>{state=validated(JSON.parse(raw));go('today');commit();},savedBeforeOverBudget);
+
   // Zero budget remains a useful warning, never a hidden setup requirement.
   await page.evaluate(()=>{state.workHours.days[today()].budget=0;commit();});
   await page.locator('#workspace [data-form="quick-task"] [name="idea"]').fill('A small real task for 5 minutes');

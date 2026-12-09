@@ -390,9 +390,10 @@
   }
 
   /**
-   * Propose a plan without changing tasks. budgetMinutes is the TOTAL research cap
+   * Propose a plan without changing tasks. budgetMinutes is the research target
    * after the caller's teaching/calendar adjustment; recorded effort and remaining
-   * reservations are then subtracted here. Busy events constrain placement only.
+   * reservations are then subtracted here. Only an explicit allowOverBudget=true
+   * permits suggestions past this target. Calendar slots remain binding.
    * Pass now:Date.now() to avoid suggesting times earlier in the current day.
    */
   function suggestDayPlan(options={}) {
@@ -449,7 +450,8 @@
       const type=typeFor(task), research=type.role==='Research';
       const estimate=positive(task.minutes)?{minutes:Number(task.minutes),source:'explicit'}:estimateDuration(task,{tasks,logs});
       const minutes=Math.ceil(estimate.minutes);
-      if(research && minutes>remaining) {skipped.push({taskId:task.id,reason:'Does not fit the remaining research budget.'});continue;}
+      const exceedsBudget=research && minutes>remaining;
+      if(exceedsBudget && options.allowOverBudget!==true) {skipped.push({taskId:task.id,reason:'Does not fit the remaining research budget.'});continue;}
       if(!research && smallCount>=maintenanceLimit) {skipped.push({taskId:task.id,reason:'The suggested maintenance limit is already filled.'});continue;}
       const preferred=preferredTime(task,tasks,logs), explicit=minuteOfDay(task.startTime);
       const slot=start<end?fitSlot(intervals,start,end,minutes,explicit??preferred?.minute??null):null;
@@ -460,10 +462,11 @@
       else if(validDate(task.date)&&distance(task.date,today)<=3) reasons.push('Due soon');
       if(resumes.has(task.id)) reasons.push('Continue from a saved session');
       if(preferred && explicit===null) reasons.push('Time suggested from '+preferred.sampleCount+' similar sessions');
+      if(exceedsBudget) reasons.push('Beyond your research budget');
       if(!reasons.length) reasons.push(research?'Fits your remaining research time':'A small task that fits today');
       suggestions.push({taskId:task.id,title:task.title,minutes,planDate:today,startTime:clock(slot),role:type.role,planKind:type.planKind,project:task.project||'',reason:reasons.join(' · ')});
       intervals.push([slot,slot+minutes]);
-      if(research) remaining-=minutes; else smallCount++;
+      if(research) remaining=Math.max(0,remaining-minutes); else smallCount++;
     }
     return {suggestions,skipped,unplacedTaskIds,budgetMinutes:budget,plannedMinutes:planned,
       spentMinutes:commitment.spentMinutes,reservedMinutes:commitment.reservedMinutes,committedMinutes:commitment.committedMinutes,

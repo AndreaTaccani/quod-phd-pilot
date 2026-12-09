@@ -258,7 +258,7 @@ const quodActions={
     const pilot=state.support.pilot;
     const date=today();
     const milestone=kind!=='small'&&pilot&&date>=pilot.start&&date<=shift(pilot.start,6)?pilot.milestone:'';
-    const minutes=kind==='small'?15:defaultBlockMinutes(date,kind==='reading'?30:45);
+    const minutes=kind==='small'?15:kind==='reading'?30:45;
     quickTaskDialog({planKind:kind,planDate:date,role:kind==='small'?'Personal':'Research',minutes,milestone});
   },
   'decision-smaller':decisionSmaller,
