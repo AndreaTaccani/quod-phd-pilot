@@ -291,39 +291,82 @@ globalThis.QuodCalendar=(()=>{
 })();
 
 function loadCalendar(raw){return QuodCalendar.validate(raw);}
-let calendarStart='', calendarMode='week', pendingCalendarImport=null;
+let calendarStart='', pendingCalendarImport=null;
 function calendarTime(item){
-  if(item.allDay) return item.source==='import'?'All day':'No time set';
-  const options={hour:'2-digit',minute:'2-digit'},start=new Date(item.start).toLocaleTimeString(undefined,options);
-  return start+(item.end>item.start?'–'+new Date(item.end).toLocaleTimeString(undefined,options):'');
+  if(item.allDay) return quodText(item.source==='import'?'All day':'No time set');
+  const options={hour:'2-digit',minute:'2-digit'},start=new Date(item.start).toLocaleTimeString(QuodPreferences.locale(),options);
+  return start+(item.end>item.start?'–'+new Date(item.end).toLocaleTimeString(QuodPreferences.locale(),options):'');
+}
+
+function calendarColor(item){
+  if(item.kind==='Completed task')return 'work-color-completed';
+  if(['Task deadline','Deadline','Follow-up','Milestone'].includes(item.kind))return 'work-color-deadline';
+  if(item.kind==='Meeting')return 'work-color-meeting';
+  if(item.source==='import')return 'work-color-imported';
+  const task=item.collection==='tasks'?find('tasks',item.recordId):null;
+  return task?workColorClass(task):'work-color-research';
 }
 function calendarItemRow(item){
-  const action=item.source==='quod'?iconButton('Edit '+item.title,'edit','edit',frag(item.collection,item.recordId)):
-    iconButton('Remove '+item.title+' from Quod','close','calendar-remove',item.id);
-  return '<article class="calendar-event '+(item.source==='import'?'calendar-imported':'')+'"><p class="calendar-event-time">'+e(calendarTime(item))+'</p>'+
-    '<h3>'+e(item.title)+'</h3>'+txt(item.kind||'Calendar event','meta')+(item.location?txt(item.location,'meta'):'')+action+'</article>';
+  const action=item.source==='quod'?iconButton(quodText('Edit')+' '+item.title,'edit','edit',frag(item.collection,item.recordId)):
+    iconButton(quodText('Delete')+' '+item.title,'close','calendar-remove',item.id);
+  return '<article class="calendar-event '+calendarColor(item)+'"><p class="calendar-event-time">'+e(calendarTime(item))+'</p>'+
+    '<h3>'+e(item.title)+'</h3>'+txt(quodText(item.kind||'Calendar event'),'meta')+(item.location?txt(item.location,'meta'):'')+action+'</article>';
+}
+function calendarDayHeader(day,p,month=false){
+  const week=p.weekNumbers?' <span class="calendar-week-number" title="'+e(quodText('Week number'))+'">W'+QuodPreferences.isoWeek(day).week+'</span>':'';
+  return '<header><p class="eyebrow">'+e(displayDate(day,{weekday:month?'short':'long'}))+week+'</p>'+
+    '<h2><time datetime="'+day+'">'+e(displayDate(day,month?{day:'numeric'}:{month:'short',day:'numeric'}))+'</time></h2>'+
+    iconButton(quodText('Add a task')+' '+displayDate(day),'plus','calendar-add-task',day)+'</header>';
+}
+function calendarTimedDay(day,events,p,c){
+  const slots=QuodPreferences.slots(c.workStart,c.workEnd,p.interval);
+  const a=QuodCalendar.stampForDay(day,c.workStart),b=QuodCalendar.stampForDay(day,c.workEnd);
+  const untimed=events.filter(item=>item.allDay);
+  const timed=events.filter(item=>!item.allDay);
+  const outside=timed.filter(item=>item.start<a||item.start>=b);
+  const within=timed.filter(item=>item.start>=a&&item.start<b);
+  const content=slots.map(slot=>{
+    const lo=QuodCalendar.stampForDay(day,slot.start),hi=QuodCalendar.stampForDay(day,slot.end);
+    return '<div class="calendar-time-slot" data-slot="'+slot.start+'"><span class="calendar-slot-label">'+e(slot.start)+'</span><div>'+
+      within.filter(item=>item.start>=lo&&item.start<hi).map(calendarItemRow).join('')+'</div></div>';
+  }).join('');
+  return '<section class="calendar-day'+(day===today()?' calendar-today':'')+'" data-calendar-day="'+day+'">'+calendarDayHeader(day,p)+
+    (untimed.length?'<div class="calendar-untimed">'+untimed.map(calendarItemRow).join('')+'</div>':'')+
+    '<div class="calendar-slots" aria-label="'+e(quodText('Time slots'))+'">'+content+'</div>'+
+    (outside.length?'<div class="calendar-outside"><h3>'+e(quodText('Outside working hours'))+'</h3>'+outside.map(calendarItemRow).join('')+'</div>':'')+'</section>';
+}
+function calendarMonthDay(day,events,p,month){
+  return '<section class="calendar-day calendar-month-day'+(day.startsWith(month)?'':' calendar-other-month')+(day===today()?' calendar-today':'')+'" data-calendar-day="'+day+'">'+
+    '<div class="calendar-month-heading"><button type="button" class="calendar-date-button" data-action="calendar-open-day" data-value="'+day+'" aria-label="'+e(quodText('Open day')+' '+displayDate(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'}))+'">'+e(String(Number(day.slice(8))))+'</button>'+
+    (p.weekNumbers&&QuodPreferences.dayOf(day)===p.weekStart?'<span class="calendar-week-number">W'+QuodPreferences.isoWeek(QuodPreferences.shift(day,(4-p.weekStart+7)%7)).week+'</span>':'')+'</div>'+
+    events.slice(0,3).map(item=>'<button type="button" class="calendar-month-event '+calendarColor(item)+'" data-action="'+(item.source==='quod'?'edit':'calendar-open-day')+'" data-value="'+e(item.source==='quod'?frag(item.collection,item.recordId):day)+'"><span class="calendar-event-time">'+e(calendarTime(item))+'</span><span>'+e(item.title)+'</span></button>').join('')+
+    (events.length>3?button('+'+(events.length-3)+' '+quodText('more'),'calendar-open-day',day,'ghost'):'')+'</section>';
 }
 function calendarView(){
-  const start=validDay(calendarStart)?calendarStart:startOfWeek(),span=calendarMode==='week'?7:30,end=shift(start,span),calendar=loadCalendar(state.calendar);
-  const items=QuodCalendar.collectItems(state,{from:start,to:end});
-  const dates=Array.from({length:span},(_,index)=>shift(start,index));
-  const contents=dates.map(day=>{
+  const p=personalization(), anchor=validDay(calendarStart)?calendarStart:today(),range=QuodPreferences.calendarRange(anchor,p),calendar=loadCalendar(state.calendar);
+  const items=QuodCalendar.collectItems(state,{from:range.start,to:range.end});
+  const mode=range.mode;
+  const contents=range.days.map(day=>{
     const events=QuodCalendar.itemsOnDay(items,day),busy=QuodCalendar.busyMinutes(calendar.events,day,{workStart:calendar.workStart,workEnd:calendar.workEnd});
-    if(calendarMode==='agenda'&&!events.length) return '';
-    return '<section class="calendar-day'+(day===today()?' calendar-today':'')+'"><header><p class="eyebrow">'+e(displayDate(day,{weekday:'long'}))+'</p>'+
-      '<h2><time datetime="'+day+'">'+e(displayDate(day,{month:'short',day:'numeric'}))+'</time></h2>'+iconButton('Add a task for '+displayDate(day),'plus','calendar-add-task',day)+'</header>'+
+    if(mode==='agenda'&&!events.length)return '';
+    if(mode==='month')return calendarMonthDay(day,events,p,range.month);
+    if(mode==='day'||mode==='three')return calendarTimedDay(day,events,p,calendar);
+    return '<section class="calendar-day'+(day===today()?' calendar-today':'')+'" data-calendar-day="'+day+'">'+calendarDayHeader(day,p)+
       (busy?txt(workDuration(busy)+' busy in your workday','calendar-busy'):'')+
-      (events.length?events.map(calendarItemRow).join(''):empty('Nothing scheduled'))+'</section>';
+      (events.length?events.map(calendarItemRow).join(''):empty(quodText('Nothing scheduled')))+'</section>';
   }).join('');
+  const weekdays=mode==='month'?'<div class="calendar-month-weekdays">'+Array.from({length:7},(_,i)=>'<span>'+e(quodText(QuodPreferences.weekdays[(p.weekStart+i)%7]))+'</span>').join('')+'</div>':'';
+  const title=mode==='month'?displayDate(anchor,{month:'long',year:'numeric'}):mode==='day'?displayDate(anchor,{weekday:'long',month:'long',day:'numeric',year:'numeric'}):
+    displayDate(range.start,{month:'long',day:'numeric'})+' – '+displayDate(shift(range.end,-1),{month:'long',day:'numeric',year:'numeric'});
   const imported=calendar.imports.at(-1);
-  return heading('Calendar',displayDate(start,{month:'long',day:'numeric'})+' – '+displayDate(shift(end,-1),{month:'long',day:'numeric',year:'numeric'}),
-    '<div class="inline wrap-inline">'+button('Import calendar','calendar-import','','secondary','calendar')+button('Export Quod calendar','calendar-export-all','','ghost','download')+'</div>')+
-    '<div class="calendar-toolbar"><div class="inline wrap-inline">'+button('Previous','calendar-shift',String(-span),'secondary')+button('Today','calendar-today','','ghost')+button('Next','calendar-shift',String(span),'secondary')+'</div>'+
-    '<div class="filters" aria-label="Calendar view">'+[['week','Week'],['agenda','Agenda']].map(([key,label])=>'<button type="button" class="chip-button'+(calendarMode===key?' selected':'')+'" aria-pressed="'+(calendarMode===key)+'" data-action="calendar-mode" data-value="'+key+'">'+label+'</button>').join('')+'</div></div>'+
+  return heading(quodText('Calendar'),title,
+    '<div class="inline wrap-inline">'+button(quodText('Import calendar'),'calendar-import','','secondary','calendar')+button(quodText('Export Quod calendar'),'calendar-export-all','','ghost','download')+'</div>')+
+    '<div class="calendar-toolbar"><div class="inline wrap-inline">'+button(quodText('Previous'),'calendar-shift','-1','secondary')+button(quodText('Today'),'calendar-today','','ghost')+button(quodText('Next'),'calendar-shift','1','secondary')+'</div>'+
+    '<div class="filters" aria-label="'+e(quodText('Calendar view'))+'">'+QuodPreferences.views.map(([key,label])=>'<button type="button" class="chip-button'+(mode===key?' selected':'')+'" aria-pressed="'+(mode===key)+'" data-action="calendar-mode" data-value="'+key+'">'+e(quodText(label))+'</button>').join('')+'</div></div>'+
     (imported?'<p class="meta calendar-import-status">'+e(imported.name)+' · imported through '+e(displayDate(imported.through,{month:'short',day:'numeric',year:'numeric'}))+'. Import again to refresh changes.</p>':'')+
-    '<div class="calendar-'+calendarMode+'">'+(contents||empty('No events in this period.'))+'</div>'+
-    '<div class="section-gap">'+panel('Plan around your calendar',txt('Imported events stay in your calendar. Review their effect on your research time before changing a budget.','muted')+
-      '<div class="inline wrap-inline compact">'+button('Review available time','calendar-budget','','secondary')+button('Advisor meetings','page','advisor','ghost')+'</div>',{className:'subtle'})+'</div>';
+    weekdays+'<div class="calendar-'+mode+'" data-calendar-view="'+mode+'" style="--workday-count:'+p.workdays.length+'">'+(contents||empty(quodText('No events in this period.')))+'</div>'+
+    '<div class="section-gap">'+panel(quodText('Plan around your calendar'),txt('Imported events stay in your calendar. Review their effect on your research time before changing a budget.','muted')+
+      '<div class="inline wrap-inline compact">'+button(quodText('Review available time'),'calendar-budget','','secondary')+button(quodText('Advisor meetings'),'page','advisor','ghost')+button(quodText('Calendar preferences'),'page','settings','ghost')+'</div>',{className:'subtle'})+'</div>';
 }
 function calendarImportDialog(){
   pendingCalendarImport=null;
@@ -391,9 +434,10 @@ const calendarActions={
     state.calendar={...calendar,events:calendar.events.filter(event=>event.id!==key)};
     commit('Event removed from this calendar snapshot.');
   },
-  'calendar-shift':value=>{const amount=Number(value);if(![-30,-7,7,30].includes(amount))return;calendarStart=shift(calendarStart||startOfWeek(),amount);go('calendar');},
-  'calendar-today':()=>{calendarStart=calendarMode==='week'?startOfWeek():today();go('calendar');},
-  'calendar-mode':value=>{if(!['week','agenda'].includes(value))return;calendarMode=value;calendarStart=value==='week'?startOfWeek():today();go('calendar');},
+  'calendar-shift':value=>{const amount=Number(value);if(![-1,1].includes(amount))return;calendarStart=QuodPreferences.moveCalendar(calendarStart||today(),personalization(),amount);render();},
+  'calendar-today':()=>{calendarStart=today();render();},
+  'calendar-mode':value=>{if(!QuodPreferences.views.some(([key])=>key===value))return;state.settings.personalization=QuodPreferences.normalize({...personalization(),calendarView:value});commit();},
+  'calendar-open-day':day=>{if(!validDay(day))return;calendarStart=day;state.settings.personalization=QuodPreferences.normalize({...personalization(),calendarView:'day'});commit();},
   'calendar-add-task':day=>{if(validDay(day))quickTaskDialog({planDate:day>=today()?day:today(),minutes:30});},
   'calendar-budget':calendarBudgetDialog,
   'calendar-export-all':()=>{

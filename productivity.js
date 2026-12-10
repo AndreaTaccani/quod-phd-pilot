@@ -40,6 +40,9 @@
     if(/^(?:teach|grade|mark|prepare (?:the |a |an )?(?:class|lecture|tutorial|exercise|seminar)|plan (?:a |the )?(?:class|lecture|tutorial))\b/.test(normalized)) {
       return {role:'Teaching',planKind:'small',category:'teaching',tag:'Teaching',defaultMinutes:30};
     }
+    if(/^(?:lesen|lies|studieren|leggere|leggi|studiare|lire|relire|étudier|leer|releer|estudiar)(?:\s|$)/u.test(normalized)) {
+      return {role:'Research',planKind:'reading',category:'reading',tag:'Reading',defaultMinutes:30};
+    }
     if(/^(?:read|reread|skim|annotate|study|review (?:the |a |an )?(?:paper|article|book)|summari[sz]e (?:the |a |an )?(?:paper|article|book))\b/.test(normalized)) {
       return {role:'Research',planKind:'reading',category:'reading',tag:'Reading',defaultMinutes:30};
     }

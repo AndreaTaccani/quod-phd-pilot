@@ -56,7 +56,7 @@ function projectsView() {
         button('Add section','project-section',project.id,'secondary','plus')+button('Add milestone','project-milestone',project.id,'secondary','plus')+button('Add action','project-action',project.id,'secondary','plus')+'</div>'+
         (milestones.length?'<div class="compact">'+milestones.map(m=>listRow(m.title,txt([m.status,displayDate(m.date)].filter(Boolean).join(' · '),'meta'),edit('milestones',m))).join('')+'</div>':'')+
         nested+projectTaskList(groups.get(project)||[],sections.length?'Unsectioned actions':'Actions'),
-        {action:edit('projects',project)});
+        {action:edit('projects',project),className:QuodPreferences.safeColor(project.color)?'project-color-card work-color-'+QuodPreferences.safeColor(project.color):''});
     }).join('')||panel('Start a project',empty('Add a project for a paper, a thesis chapter, or an experiment. You can link existing work from its editor.')))+'</div>';
 }
 

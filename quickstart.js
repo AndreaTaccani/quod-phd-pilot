@@ -17,8 +17,8 @@ function contextNavigation() {
     group==='calendar'?[['calendar','Calendar'],['advisor','Meeting notes']]:
     group==='log'?[['log','Progress'],['wellbeing','Wellbeing']]:[];
   if(!links.length) return '';
-  return '<nav class="context-nav" aria-label="'+e(group==='projects'?'Project tools':group==='calendar'?'Calendar tools':'Progress tools')+'">'+
-    links.map(([key,label])=>'<button type="button" class="chip-button'+(active===key?' selected':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':'')+'>'+e(label)+'</button>').join('')+'</nav>';
+  return '<nav class="context-nav" aria-label="'+e(quodText(group==='projects'?'Project tools':group==='calendar'?'Calendar tools':'Progress tools'))+'">'+
+    links.map(([key,label])=>'<button type="button" class="chip-button'+(active===key?' selected':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':'')+'>'+e(quodText(label))+'</button>').join('')+'</nav>';
 }
 function projectsHomeView() {
   return projectsView()+projectSuggestionsPanel();
@@ -26,11 +26,11 @@ function projectsHomeView() {
 
 function quickTaskForm({compact=false,preset={}}={}) {
   const previewId='quick-preview-'+id();
-  const details=pair(select('When','quickWhen',[['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
+  const details=pair(select('When','quickWhen',quodChoices([['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']]),'auto'),
     field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
     '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
-    pair(select('Work type','quickKind',[['auto','Choose from the text'],['deep','Research'],['reading','Reading'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']],'auto'),
-      select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto'))+
+    pair(select('Work type','quickKind',quodChoices([['auto','Choose from the text'],['deep','Research'],['reading','Reading'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']]),'auto'),
+      select('Project','quickProject',[...quodChoices([['auto','Suggest from the task'],['','No project']]),...refs('projects').slice(1)],'auto'))+
     field('Due date (optional)','quickDue','',{type:'date'});
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
     field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes',describedBy:previewId})+
@@ -51,7 +51,12 @@ function quickTaskDialog(preset={}) {
 }
 function quickTaskCandidate(target,data) {
   const preset=JSON.parse(target.dataset.preset||'{}');
-  const parsed=QuodProductivity.parseTask(data.idea||'',{today:today(),defaultDate:today(),projects:state.projects,tasks:state.tasks,logs:state.logs});
+  const original=data.idea||'', localized=QuodPreferences.normalizeTaskSuffix(original,QuodPreferences.language());
+  const context={today:today(),defaultDate:today(),projects:state.projects,tasks:state.tasks,logs:state.logs};
+  let parsed=QuodProductivity.parseTask(localized.text,context);
+  // If normalization fails to be consumed completely, keep the user's original text.
+  if(localized.suffixes.length&&parsed.title!==localized.body)parsed=QuodProductivity.parseTask(original,context);
+  else parsed.raw=original;
   const recognized=arr(parsed.recognized);
   const candidate={...preset,...parsed};
   // The project the user opened is stronger evidence than a name in the title.
@@ -108,17 +113,17 @@ function quickBudgetMessage(candidate) {
     workDuration(Math.ceil(projected-budget))+' over budget. You can still add or start it.';
 }
 function quickTaskSummary(candidate) {
-  return [candidate.planDate?candidate.planDate===today()?'Today':displayDate(candidate.planDate):'Saved for later',
-    workDuration(candidate.minutes),candidate.planKind==='reading'?'Reading':candidate.role,
+  return [candidate.planDate?candidate.planDate===today()?quodText('Today'):displayDate(candidate.planDate):quodText('Saved for later'),
+    workDuration(candidate.minutes),quodText(candidate.planKind==='reading'?'Reading':candidate.role),
     find('projects',candidate.project)?.title,candidate.date?'Due '+displayDate(candidate.date):'',
-    candidate.repeat&&candidate.repeat!=='None'?candidate.repeat:''].filter(Boolean).join(' · ');
+    candidate.repeat&&candidate.repeat!=='None'?quodText(candidate.repeat):''].filter(Boolean).join(' · ');
 }
 function updateQuickTaskPreview(target) {
   if(!target) return;
   target.elements.quickDate.disabled=target.elements.quickWhen.value!=='date';
   const data=readForm(target), candidate=quickTaskCandidate(target,data);
   const preview=$('[data-quick-preview]',target);
-  const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.join(' '):'');
+  const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.map(quodText).join(' '):'');
   if(preview.textContent!==summary) preview.textContent=summary;
   const notice=$('[data-quick-budget]',target), warning=quickBudgetMessage(candidate);
   if(notice.textContent!==warning) notice.textContent=warning;
