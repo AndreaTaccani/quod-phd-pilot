@@ -13,23 +13,23 @@ if ((!localTest && endpoint.protocol!=='https:') || endpoint.username || endpoin
 }
 const files=new Map();
 const read=name=>fs.readFile(path.join(root,name),'utf8');
-for(const name of ['app.html','app.js','app.css','productivity.js','calendar.js','calendar.css','quickstart.js','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
+for(const name of ['app.html','app.js','app.css','preferences.js','preferences.css','productivity.js','calendar.js','calendar.css','quickstart.js','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
   files.set(name,await fs.readFile(path.join(root,name)));
 }
 const templates=await read('accounts/shell.html');
 const app=await read('app.html');
 const scripts=[...app.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match=>match[1].split('?')[0].replace(/^\.\//,''));
-const expectedScripts=['productivity.js','quod.js','workflows.js','planning.js','calendar.js','quickstart.js','recovery.js','app.js'];
+const expectedScripts=['preferences.js','productivity.js','quod.js','workflows.js','planning.js','calendar.js','quickstart.js','recovery.js','app.js'];
 if(JSON.stringify(scripts)!==JSON.stringify(expectedScripts)) throw Error('Review the workspace script list before building.');
 files.set('app.html',app.replace(/<script src="[^"]+" defer><\/script>/g,'')
   .replace('</head>','<link rel="stylesheet" href="./account.css"><meta name="referrer" content="no-referrer"></head>')
   .replace('<div id="workspace"></div>',templates+'<div id="workspace"></div>')
-  .replace('</body>','<script src="./vendor/supabase.js"></script><script src="./account-config.js"></script><script type="module" src="./account.js"></script></body>'));
+  .replace('</body>','<script src="./preferences.js"></script><script src="./vendor/supabase.js"></script><script src="./account-config.js"></script><script type="module" src="./account.js"></script></body>'));
 for(const name of ['account.js','account.css','sync.js']) files.set(name,await read('accounts/'+name));
 for(const name of await fs.readdir(path.join(root,'node_modules/@supabase/supabase-js/dist/umd'))) {
   if(name.endsWith('.js')) files.set('vendor/'+name,await fs.readFile(path.join(root,'node_modules/@supabase/supabase-js/dist/umd',name)));
 }
-files.set('account-config.js','window.quodConfig='+JSON.stringify({url:endpoint.origin,key,scripts})+';');
+files.set('account-config.js','window.quodConfig='+JSON.stringify({url:endpoint.origin,key,scripts:scripts.filter(name=>name!=='preferences.js')})+';');
 for(const name of ['index.html','welcome.html']){
   files.set(name,files.get(name).toString()
     .replace('Quod saves your plan, notes, and research log in your browser.', 'Start on this device. Sign in whenever you want to save your workspace to a private account and use it on another device.')

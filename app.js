@@ -63,7 +63,7 @@ const split = value => value.split('|').map(decodeURIComponent);
 const attr = (name,value) => value === undefined || value === '' ? '' : ' '+name+'="'+e(value)+'"';
 const button = (label, action, value='', kind='secondary', icon='') => '<button type="button" class="btn '+kind+'" data-action="'+action+'"'+attr('data-value',value)+'>'+(icon?glyph(icon):'')+e(label)+'</button>';
 const iconButton = (label, icon, action, value='') => '<button type="button" class="icon-btn" aria-label="'+e(label)+'" title="'+e(label)+'" data-action="'+action+'"'+attr('data-value',value)+'>'+glyph(icon)+'</button>';
-const edit = (collection,item) => iconButton('Edit '+item.title,'edit','edit',frag(collection,item.id));
+const edit = (collection,item) => iconButton(quodText('Edit')+' '+item.title,'edit','edit',frag(collection,item.id));
 const badge = (label, kind='') => '<span class="badge '+kind+'">'+e(label)+'</span>';
 const txt = (value, style='meta') => value ? '<p class="'+style+'">'+e(value)+'</p>' : '';
 const empty = message => txt(message,'empty');
@@ -80,7 +80,7 @@ function shift(value,days) { const d=dateIn(value); d.setDate(d.getDate()+days);
 const fromToday = days => shift(today(),days);
 function displayDate(value, opts={month:'short',day:'numeric'}) {
   const d=dateIn(value);
-  return value && Number.isFinite(+d) ? d.toLocaleDateString(undefined,opts) : '';
+  return value && Number.isFinite(+d) ? d.toLocaleDateString(QuodPreferences.locale(),opts) : '';
 }
 function startOfWeek(value=today()) { return shift(value,-((dateIn(value).getDay()+6)%7)); }
 const thisWeek = date => date >= startOfWeek() && date <= today();
@@ -91,7 +91,7 @@ const collectionItems = collection => collection==='projectSections'?state.proje
 const find = (collection,key) => collectionItems(collection).find(item=>item.id===key);
 function focusDefaults() { return {preset:25, breakPreset:5, soundEnabled:true, sessionPreset:0, mode:'focus', taskId:'', freeLabel:'', status:'idle', remaining:1500, elapsed:0, anchor:0, end:0}; }
 function blank() {
-  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,captureShortcut:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
+  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,captureShortcut:true,personalization:QuodPreferences.normalize(null),...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
 }
 function makeSample() {
   const s=blank();
@@ -161,7 +161,7 @@ function validated(data) {
   const config=data.settings||{};
   const focus={...focusDefaults(),...data.focus};
   if(!['idle','running','paused'].includes(focus.status)||!['focus','break'].includes(focus.mode)||!Number.isFinite(focus.remaining)||!Number.isFinite(focus.end)) Object.assign(focus,focusDefaults());
-  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,captureShortcut:config.captureShortcut!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
+  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,captureShortcut:config.captureShortcut!==false,personalization:QuodPreferences.normalize(config.personalization),shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
 }
 let stored=true,loadError=false,storageRaw=null,storageIssue='',starterOnly=false;
 function loadState(){
@@ -222,7 +222,7 @@ let pendingImport=null;
 
 function notify(message) {
   const toast=$('#toast');
-  toast.textContent=message;
+  toast.textContent=quodText(message);
   toast.hidden=false;
   clearTimeout(toastHandle);
   toastHandle=setTimeout(()=>{toast.hidden=true;},4600);
@@ -231,13 +231,13 @@ function nav() {
   const primary=[['today','Today','sun'],['projects','Projects','columns'],['reading','Library','book'],['calendar','Calendar','calendar'],['log','Progress','journal']];
   const selected=primarySection(active);
   return '<aside id="workspace-menu" class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">Room for your research</span></span></button><nav aria-label="Main navigation">'+
-    primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(name)+'</button>').join('')+
-    '</nav><details class="nav-more"><summary>More tools</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(name,'page',key,'nav-button',icon)).join('')+'</details>'+
+    primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(quodText(name))+'</button>').join('')+
+    '</nav><details class="nav-more"><summary>More tools</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(quodText(name),'page',key,'nav-button',icon)).join('')+'</details>'+
     '<div class="sidebar-settings">'+button('Settings & export','page','settings','nav-button','settings')+'</div>'+
-    '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+(stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup')+'</span></div></aside>';
+    '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+e(quodText(stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup'))+'</span></div></aside>';
 }
 function header() {
-  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-controls="workspace-menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(pageNames[active])+'</strong></div><div class="top-actions">'+button('Add task','quick-task','','primary','plus').replace('data-action="quick-task"', 'data-action="quick-task"'+(state.settings.captureShortcut!==false?' aria-keyshortcuts="C"':''))+'</div></header>';
+  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-controls="workspace-menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(quodText(pageNames[active]))+'</strong></div><div class="top-actions">'+button('Add task','quick-task','','primary','plus').replace('data-action="quick-task"', 'data-action="quick-task"'+(state.settings.captureShortcut!==false?' aria-keyshortcuts="C"':''))+'</div></header>';
 }
 function heading(title, subtitle, action='', kicker='') {
   return '<header class="page-head"><div>'+(kicker?'<p class="eyebrow date-heading">'+e(kicker)+'</p>':'')+'<h1 tabindex="-1">'+e(title)+'</h1>'+txt(subtitle,'')+'</div>'+action+'</header>';
@@ -250,17 +250,17 @@ function listRow(title, line='', actions='', visual='') {
   return '<div class="list-row">'+visual+'<div class="grow"><h4>'+e(title)+'</h4>'+line+'</div>'+(actions?'<div class="row-actions">'+actions+'</div>':'')+'</div>';
 }
 function filters(values, current, action) {
-  return '<div class="filters">'+values.map(value=>'<button type="button" class="chip-button'+(current===value?' selected':'')+'" aria-pressed="'+(current===value)+'" data-action="'+action+'" data-value="'+e(value)+'">'+e(value)+'</button>').join('')+'</div>';
+  return '<div class="filters">'+values.map(value=>'<button type="button" class="chip-button'+(current===value?' selected':'')+'" aria-pressed="'+(current===value)+'" data-action="'+action+'" data-value="'+e(value)+'">'+e(quodText(value))+'</button>').join('')+'</div>';
 }
 function taskRow(task, detail=false, showTime=false, {startNow=false}={}) {
   const completed=task.status==='Done';
   const milestone=find('milestones',task.milestone);
   const project=detail?taskProject(task):null;
   const section=taskProjectSection(task,project);
-  return '<div class="task-row'+(completed?' done':'')+'"><button type="button" class="task-check" aria-label="Done: '+e(task.title)+'" aria-pressed="'+completed+'" data-action="toggle-task" data-value="'+e(task.id)+'">'+(completed?glyph('check'):'')+'</button><div class="grow"><button class="task-title" type="button" data-action="edit" data-value="'+e(frag('tasks',task.id))+'">'+e(task.title)+'</button><div class="task-meta">'+badge(taskKind(task)==='reading'?'Reading':task.role||'Research',lower(task.role||''))+
-    (task.status==='Waiting'?badge(task.waiting?'Waiting on '+task.waiting:'Waiting','wait'):'')+
+  return '<div class="task-row'+(completed?' done':'')+'"><button type="button" class="task-check" aria-label="'+e(quodText('Done'))+': '+e(task.title)+'" aria-pressed="'+completed+'" data-action="toggle-task" data-value="'+e(task.id)+'">'+(completed?glyph('check'):'')+'</button><div class="grow"><button class="task-title" type="button" data-action="edit" data-value="'+e(frag('tasks',task.id))+'">'+e(task.title)+'</button><div class="task-meta">'+badge(quodText(taskKind(task)==='reading'?'Reading':task.role||'Research'),'category-badge '+workColorClass(task))+
+    (task.status==='Waiting'?badge(task.waiting?quodText('Waiting on')+' '+task.waiting:quodText('Waiting'),'wait'):'')+
     (detail&&milestone?badge(milestone.title,'neutral'):'')+
-    (project?badge(project.title,'neutral'):'')+
+    (project?badge(project.title,'neutral '+(QuodPreferences.safeColor(project.color)?'category-badge work-color-'+QuodPreferences.safeColor(project.color):'')):'')+
     (section?badge(section.title,'neutral'):'')+
     (detail&&task.repeat&&task.repeat!=='None'?badge(task.repeat,'neutral'):'')+taskSupportMeta(task,detail,showTime)+
     (detail&&task.date?'<span class="meta">'+e(displayDate(task.date,{month:'short',day:'numeric',year:'numeric'}))+'</span>':'')+'</div>'+
@@ -269,7 +269,7 @@ function taskRow(task, detail=false, showTime=false, {startNow=false}={}) {
     ((detail||task.planDate===today())&&task.returnCue?txt('Return cue · '+task.returnCue,'meta format'):'')+'</div>'+
     (startNow&&openAction(task)?iconButton('Start '+task.title+' now','play','start-now',task.id):'')+
     (task.minutes?'<span class="task-time">'+glyph('clock')+e(task.minutes)+' min</span>':'')+
-    (completed?'':'<div class="row-actions">'+iconButton('Plan '+task.title,'calendar','reset-plan',task.id)+(!startNow&&canWork(task)?iconButton('Focus on '+task.title,'play','focus-task',task.id):'')+'</div>')+'</div>';
+    (completed?'':'<div class="row-actions">'+iconButton(quodText('Plan')+' '+task.title,'calendar','reset-plan',task.id)+(!startNow&&canWork(task)?iconButton(quodText('Focus on')+' '+task.title,'play','focus-task',task.id):'')+'</div>')+'</div>';
 }
 function focusState() {
   const f=state.focus;
@@ -283,12 +283,12 @@ function timerPanel(full=false) {
   const paper=!isBreak&&taskKind(task)==='reading'?find('reading',task.paper):null;
   const length=isBreak?f.breakPreset:(f.sessionPreset||f.preset);
   const options=[...new Set([...(isBreak?[3,5,10]:[5,15,25,45]),length])].sort((a,b)=>a-b);
-  return '<section class="panel timer-panel"><div class="panel-head"><div class="timer-top"><span class="timer-header-icon">'+glyph(isBreak?'leaf':'timer')+'</span><h2>'+(isBreak?'Take a break':'Focus timer')+'</h2></div>'+
+  return '<section class="panel timer-panel"><div class="panel-head"><div class="timer-top"><span class="timer-header-icon">'+glyph(isBreak?'leaf':'timer')+'</span><h2>'+e(quodText(isBreak?'Take a break':'Focus timer'))+'</h2></div>'+
     (full?'':iconButton('Open distraction-free view','maximize','quiet'))+'</div>'+
-    '<p class="timer-display" data-clock role="timer" aria-label="Time remaining" aria-live="off">'+asClock(f.seconds)+'</p><p class="timer-task">'+(isBreak?'Take a moment away from your work.': e(f.sessionTitle||task?.title||'Choose an action from Today.'))+'</p>'+(!isBreak?obstacleLine(task):'')+(f.status==='idle'&&!isBreak?'<div class="timer-row">'+button(task?'Change task':'Choose task','pick-focus',task?.id||'','ghost','checklist')+'</div>':'')+
+    '<p class="timer-display" data-clock role="timer" aria-label="Time remaining" aria-live="off">'+asClock(f.seconds)+'</p><p class="timer-task">'+(isBreak?e(quodText('Take a moment away from your work.')): e(f.sessionTitle||task?.title||quodText('Choose an action from Today.')))+'</p>'+(!isBreak?obstacleLine(task):'')+(f.status==='idle'&&!isBreak?'<div class="timer-row">'+button(quodText(task?'Change task':'Choose task'),'pick-focus',task?.id||'','ghost','checklist')+'</div>':'')+
     (paper?'<div class="timer-row">'+external('Open source',paper.url||(paper.doi?'https://doi.org/'+paper.doi:''))+'</div>':'')+
     '<div class="timer-options" aria-label="Timer duration">'+options.map(amount=>'<button type="button" class="chip-button'+(length===amount?' selected':'')+'" data-action="duration" data-value="'+amount+'" aria-pressed="'+(length===amount)+'"'+(f.status!=='idle'?' disabled':'')+'>'+amount+' min</button>').join('')+
-    iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus',running?'pause':'start','','primary',running?'pause':'play')+
+    iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(quodText(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus'),running?'pause':'start','','primary',running?'pause':'play')+
     (f.status==='idle' ? (isBreak?button('Skip break','skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+
     (running&&f.soundEnabled&&TimerAudio&&!timerChime?button('Enable sound in this tab','enable-timer-sound','','ghost'):'')+'</div></section>';
 }
@@ -306,7 +306,7 @@ function dash() {
   const ratio=budget?Math.min(100,Math.round(planned/budget*100)):planned?100:0;
   const nextCard=next?'<section class="next-card"><p class="eyebrow">Up next</p><h2>'+e(next.title)+'</h2>'+txt([taskProject(next)?.title,workDuration(num(next.minutes))].filter(Boolean).join(' · '),'muted')+
     (next.doneLooks&&next.doneLooks!==next.title?txt('Done when '+next.doneLooks,'meta compact'):'')+
-    '<div class="inline wrap-inline compact">'+button(activeTimer?'Open timer':'Start working',activeTimer?'show-timer':'start-planned',next.id,'primary','play')+
+    '<div class="inline wrap-inline compact">'+button(quodText(activeTimer?'Open timer':'Start working'),activeTimer?'show-timer':'start-planned',next.id,'primary','play')+
     button('Make it easier to start','friction',next.id,'ghost')+'</div></section>':'';
   const open=tasks.filter(t=>t.status!=='Done'), done=tasks.filter(t=>t.status==='Done');
   return '<header class="page-head day-heading"><div><p class="eyebrow">Today</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button('Calendar','page','calendar','secondary','calendar')+'</header>'+
@@ -408,7 +408,7 @@ function roadmapView() {
     const tasks=state.tasks.filter(t=>!t.archivedAt&&t.milestone===m.id);
     const project=find('projects',m.project);
     return listRow(m.title,'<div class="task-meta">'+badge(m.status,m.status==='Waiting'?'wait':'')+(m.date?'<time class="meta">'+e(displayDate(m.date))+'</time>':'')+
-      (project?badge(project.title,'neutral'):'')+'</div>'+txt(m.question,'plan-question')+txt(m.purpose,'meta format')+txt(m.details,'meta format')+
+      (project?badge(project.title,'neutral '+(QuodPreferences.safeColor(project.color)?'category-badge work-color-'+QuodPreferences.safeColor(project.color):'')):'')+'</div>'+txt(m.question,'plan-question')+txt(m.purpose,'meta format')+txt(m.details,'meta format')+
       (links.length||tasks.length?'<div class="inline wrap-inline compact">'+
       (tasks.length?button(tasks.length+(tasks.length===1?' linked task':' linked tasks'),'milestone-tasks',m.id,'ghost','checklist'):'')+
       links.map(n=>button(n.title,'edit',frag('notes',n.id),'ghost','link')).join('')+'</div>':''),
@@ -554,7 +554,7 @@ function wellbeingView() {
 }
 function settingsView() {
   return heading('Settings & export','Adjust your defaults and take a copy of your workspace with you.')+
-    '<div class="grid grid-even">'+panel('Workspace preferences','<form class="form-grid" data-form="settings">'+
+    '<div class="grid grid-even">'+preferencesPanel()+panel('Workspace preferences','<form class="form-grid" data-form="settings">'+
     field('Your name','name',state.settings.name,{placeholder:'Optional',maxLength:80})+
     '<div class="form-pair">'+field('Weekly word goal','goal',state.settings.goal,{type:'number',min:0,max:1000000})+field('Daily shutdown time','shutdown',state.settings.shutdown,{type:'time',required:true})+'</div>'+
     tick('weekends','Treat weekends as rest days for writing and work hours',state.settings.weekends)+
@@ -609,6 +609,7 @@ function syncMobileMenu() {
 }
 mobileMenuMedia.addEventListener('change',syncMobileMenu);
 function render() {
+  QuodPreferences.apply(state.settings.personalization);
   syncTimerChime(state.focus);
   const previous=rememberWorkspaceFocus();
   renderWorkspace();
@@ -632,7 +633,7 @@ function renderWorkspace() {
   document.body.classList.toggle('menu-open',menuOpen);
   document.body.classList.toggle('focus-mode',quiet);
   document.body.classList.toggle('restricted-mode',viewMode!=='normal');
-  document.title=(viewMode==='shield'?'Off the clock':viewMode==='incubation'?'Stepping away':viewMode==='research'?'Deep research':pageNames[active])+' · Quod';
+  document.title=quodText(viewMode==='shield'?'Off the clock':viewMode==='incubation'?'Stepping away':viewMode==='research'?'Deep research':pageNames[active])+' · Quod';
   if(checkingRecovery){
     workspace.innerHTML='<main id="main" class="main" tabindex="-1"><p role="status">Checking this browser for saved work…</p></main>';
     return;
@@ -669,7 +670,7 @@ function commit(message,replace=false){save(replace);render();if(message&&stored
 
 function field(label,name,value='',opts={}) {
   const {type='text',required=false,placeholder='',min,max,maxLength=180,step,describedBy}=opts;
-  const control='<label class="field">'+e(label)+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',placeholder)+attr('min',min)+attr('max',max)+attr('step',step)+attr('aria-describedby',describedBy)+
+  const control='<label class="field">'+e(quodText(label))+'<input type="'+type+'" name="'+name+'"'+attr('value',value)+attr('placeholder',quodText(placeholder))+attr('min',min)+attr('max',max)+attr('step',step)+attr('aria-describedby',describedBy)+
     (['text','url','password','search','email'].includes(type)?attr('maxlength',maxLength):'')+(required?' required':'')+'></label>';
   if(type!=='number'||!['minutes','actualMinutes','returnMinutes','preset','breakPreset','research'].includes(name)) return control;
   return '<div class="minute-field">'+control+
@@ -678,19 +679,19 @@ function field(label,name,value='',opts={}) {
     '<button type="button" class="btn secondary" data-minute-delta="10" aria-label="Add 10 minutes">+10</button></div></div>';
 }
 function area(label,name,value='',placeholder='',required=false,rows=3) {
-  return '<label class="field">'+e(label)+'<textarea name="'+name+'" rows="'+rows+'" maxlength="20000"'+attr('placeholder',placeholder)+(required?' required':'')+'>'+e(value)+'</textarea></label>';
+  return '<label class="field">'+e(quodText(label))+'<textarea name="'+name+'" rows="'+rows+'" maxlength="20000"'+attr('placeholder',quodText(placeholder))+(required?' required':'')+'>'+e(value)+'</textarea></label>';
 }
 function options(choices,current) {
   return choices.map(choice=>{
     const [key,label]=Array.isArray(choice)?choice:[choice,choice];
-    return '<option value="'+e(key)+'"'+(String(key)===String(current??'')?' selected':'')+'>'+e(label)+'</option>';
+    return '<option value="'+e(key)+'"'+(String(key)===String(current??'')?' selected':'')+'>'+e(!Array.isArray(choice)||key===''?quodText(label):label)+'</option>';
   }).join('');
 }
-const select = (label,name,choices,value='') => '<label class="field">'+e(label)+'<select name="'+name+'" aria-label="'+e(label)+'">'+options(choices,value)+'</select></label>';
-const tick = (name,label,on=false) => '<label class="tick"><input type="checkbox" name="'+name+'"'+(on?' checked':'')+'><span>'+e(label)+'</span></label>';
+const select = (label,name,choices,value='') => '<label class="field">'+e(quodText(label))+'<select name="'+name+'" aria-label="'+e(quodText(label))+'">'+options(choices,value)+'</select></label>';
+const tick = (name,label,on=false) => '<label class="tick"><input type="checkbox" name="'+name+'"'+(on?' checked':'')+'><span>'+e(quodText(label))+'</span></label>';
 const pair = (a,b) => '<div class="form-pair">'+a+b+'</div>';
 const refs = collection => [['','None'],...state[collection].map(x=>[x.id,x.title])];
-const submit = label => '<button class="btn primary" type="submit">'+e(label)+'</button>';
+const submit = label => '<button class="btn primary" type="submit">'+e(quodText(label))+'</button>';
 const cancel = () => button('Cancel','close','','secondary');
 const form = (name,fields,label='Save',extra='',key='') => '<form class="form-grid" data-form="'+name+'"'+attr('data-key',key)+'>'+fields+
   '<p class="error-text" data-error role="alert" hidden></p><div class="form-actions">'+extra+cancel()+submit(label)+'</div></form>';
@@ -713,7 +714,7 @@ function closeDialog(force=false) {
 }
 function formError(target,message) {
   const where=$('[data-error]',target);
-  if(where){where.textContent=message;where.hidden=false;where.tabIndex=-1;where.focus();}
+  if(where){where.textContent=quodText(message);where.hidden=false;where.tabIndex=-1;where.focus();}
   else notify(message);
 }
 const fieldNames={tasks:['task','Task'],projects:['project','Project'],projectSections:['section','Section'],milestones:['milestone','Milestone'],reading:['reference','Reference'],notes:['note','Note'],pipeline:['pipeline item','Pipeline item'],meetings:['meeting','Meeting'],logs:['log entry','Log entry'],drafts:['draft','Draft']};
@@ -739,6 +740,7 @@ function editDialog(collection,key='',preset={},isDraft=false) {
     area('Next action or notes','details',item.details,'Open the draft and outline three claims')+'</div></details>'+
     (preset.fromCapture?'<input type="hidden" name="fromCapture" value="'+e(preset.fromCapture)+'">':'')+'</div></details>';
   if(collection==='projects') fields+=select('Status','status',milestoneStages,item.status||'Planned')+
+    select(quodText('Project colour'),'color',quodChoices(QuodPreferences.colors),QuodPreferences.safeColor(item.color))+
     area('What do you want this project to produce?','outcome',item.outcome,'A preprint, a chapter draft, or a validated method');
   if(collection==='projectSections') fields+='<input type="hidden" name="project" value="'+e(item.project)+'">';
   if(collection==='milestones') fields+=
@@ -780,7 +782,7 @@ function editDialog(collection,key='',preset={},isDraft=false) {
   const remove=existing?button('Delete','delete',frag(collection,key),'ghost danger'):'';
   const type=taskKind({...item,role:item.role||'Research'});
   const title=collection==='tasks'&&type!=='small'?(existing?'Edit ':'Plan ')+(type==='reading'?'a reading block':'a research block'):(existing?'Edit ':'Add ')+label;
-  dialog(title,form('record',fields,'Save '+label,remove,frag(collection,key)));
+  dialog(quodText(title),form('record',fields,quodText('Save '+label),remove,frag(collection,key)));
   if(collection==='tasks')syncTaskGoal($('form',modal));
 }
 function confirm(title,message,action,value,label) {
@@ -987,6 +989,7 @@ function saveRecord(formElement,data) {
   if(collection==='tasks') requireActionText(data.title);
   else if(!hasText(data.title)) throw Error('Enter a title.');
   const item={...current,...data,id:key||id(),title:data.title.trim(),updated:Date.now()};
+  if(collection==='projects')item.color=QuodPreferences.safeColor(item.color);
   if(collection==='projectSections'){
     item.project=current?.project||item.project;
     if(!find('projects',item.project)) throw Error('Choose an existing project for this section.');
@@ -1437,12 +1440,13 @@ async function handleSubmit(target) {
     state.tasks.unshift(task);
     return commit('Research block scheduled for '+displayDate(data.date)+'.');
   }
+  if(method==='personalization') return savePersonalization(data);
   if(method==='record') return saveRecord(target,data);
   if(method==='start-now') return startExisting(target.dataset.key,data);
   if(method==='work-hours'||method==='work-day') return saveWorkHours(method,target,data);
   if(method==='settings'){
     if(data.shield==='on'&&data.shutdown===data.resume) throw Error('Choose different shield and resume times.');
-    state.settings={name:data.name,goal:num(data.goal),shutdown:data.shutdown,weekends:data.weekends==='on',captureShortcut:data.captureShortcut==='on',shield:data.shield==='on',resume:data.resume,shieldWeekends:data.shieldWeekends==='on'};
+    state.settings={...state.settings,name:data.name,goal:num(data.goal),shutdown:data.shutdown,weekends:data.weekends==='on',captureShortcut:data.captureShortcut==='on',shield:data.shield==='on',resume:data.resume,shieldWeekends:data.shieldWeekends==='on'};
     if(shieldOn()) leaveRoom(false);
     return commit('Preferences saved.');
   }

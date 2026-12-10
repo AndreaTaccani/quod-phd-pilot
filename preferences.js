@@ -43,7 +43,10 @@ function apply(raw){
     html.dataset.quodMode=current.mode==='system'?(root.matchMedia?.('(prefers-color-scheme: dark)').matches?'dark':'light'):current.mode;
     html.dataset.quodDensity=current.density;
     html.dataset.quodSize=current.textSize;
-    for(const node of root.document.querySelectorAll('[data-quod-text]'))node.textContent=text(node.dataset.quodText);
+    for(const node of root.document.querySelectorAll('[data-quod-text]')){
+      const value=text(node.dataset.quodText);
+      if(node.textContent!==value)node.textContent=value;
+    }
   }
   return current;
 }
@@ -137,3 +140,46 @@ if(root.document){
 })(globalThis);
 function quodText(value){return QuodPreferences.text(value);}
 function quodChoices(values){return QuodPreferences.choicePairs(values);}
+
+/* Workspace settings are called only after the app has loaded. */
+function personalization(){
+  return QuodPreferences.normalize(state.settings.personalization);
+}
+function preferencesPanel(){
+  const p=personalization(),c=loadCalendar(state.calendar);
+  const themeOptions=QuodPreferences.themes.map(([key,label])=>
+    '<label class="theme-option theme-'+key+'"><span class="theme-swatch" aria-hidden="true"></span><span class="theme-name"><input type="radio" name="theme" value="'+key+'"'+(key===p.theme?' checked':'')+'><span>'+e(quodText(label))+'</span></span></label>').join('');
+  const weekdays=QuodPreferences.weekdays.map((label,i)=>tick('workday'+i,quodText(label),p.workdays.includes(i))).join('');
+  const formHtml='<form class="form-grid" data-form="personalization">'+
+    select(quodText('Language'),'language',quodChoices(QuodPreferences.languages),p.language)+
+    txt(quodText('Some advanced tools are still in English.'),'meta')+
+    '<fieldset><legend>'+e(quodText('Choose a theme'))+'</legend><div class="theme-picker">'+themeOptions+'</div></fieldset>'+
+    pair(select(quodText('Display mode'),'mode',quodChoices([['system','Follow system'],['light','Light'],['dark','Dark']]),p.mode),
+      select(quodText('Display density'),'density',quodChoices([['comfortable','Comfortable'],['compact','Compact']]),p.density))+
+    select(quodText('Text size'),'textSize',quodChoices([['small','Small'],['standard','Standard'],['large','Large']]),p.textSize)+
+    '<fieldset class="form-grid"><legend>'+e(quodText('Calendar preferences'))+'</legend>'+
+    select(quodText('Calendar view'),'calendarView',quodChoices(QuodPreferences.views),p.calendarView)+
+    '<div><p class="meta">'+e(quodText('Working days'))+'</p><div class="weekday-options">'+weekdays+'</div>'+
+    txt(quodText('Working days control the work-week view. Your research budget and rest days are unchanged.'),'meta')+'</div>'+
+    select(quodText('First day of week'),'weekStart',QuodPreferences.weekdays.map((label,i)=>[String(i),quodText(label)]),String(p.weekStart))+
+    tick('weekNumbers',quodText('Show week numbers'),p.weekNumbers)+
+    select(quodText('Time interval (day and 3-day views)'),'interval',[15,30,60].map(n=>[String(n),n+' min']),String(p.interval))+
+    pair(field(quodText('Workday starts'),'workStart',c.workStart,{type:'time',required:true}),field(quodText('Workday ends'),'workEnd',c.workEnd,{type:'time',required:true}))+
+    '</fieldset><p class="error-text" data-error role="alert" hidden></p>'+
+    '<div class="form-actions"><button type="submit" class="btn primary">'+e(quodText('Save appearance & calendar'))+'</button></div></form>';
+  return panel(quodText('Appearance & language'),formHtml,{className:'personalization-panel'});
+}
+function savePersonalization(data){
+  const workdays=QuodPreferences.weekdays.flatMap((_,i)=>data['workday'+i]==='on'?[i]:[]);
+  if(!workdays.length)throw Error(quodText('Choose at least one working day.'));
+  if(!validTime(data.workStart)||!validTime(data.workEnd)||data.workEnd<=data.workStart)throw Error(quodText('Choose a workday ending after it starts.'));
+  const p=QuodPreferences.normalize({...personalization(),language:data.language,theme:data.theme,mode:data.mode,density:data.density,textSize:data.textSize,
+    calendarView:data.calendarView,workdays,weekStart:Number(data.weekStart),weekNumbers:data.weekNumbers==='on',interval:Number(data.interval)});
+  state.settings.personalization=p;
+  state.calendar={...loadCalendar(state.calendar),workStart:data.workStart,workEnd:data.workEnd};
+  commit('Preferences saved.');
+}
+function workColorClass(task){
+  const project=taskProject(task);
+  return 'work-color-'+(QuodPreferences.safeColor(project?.color)||QuodPreferences.category(task));
+}
