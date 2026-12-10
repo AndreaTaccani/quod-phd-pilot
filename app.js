@@ -89,7 +89,7 @@ const recentOrder = (a,b) => (b.date||'').localeCompare(a.date||'') || (b.create
 const minutesLabel = minutes => minutes >= 60 ? Math.floor(minutes/60)+'h'+(minutes%60?' '+minutes%60+'m':'') : minutes+'m';
 const collectionItems = collection => collection==='projectSections'?state.projects.flatMap(project=>arr(project.sections)):state[collection];
 const find = (collection,key) => collectionItems(collection).find(item=>item.id===key);
-function focusDefaults() { return {preset:25, breakPreset:5, sessionPreset:0, mode:'focus', taskId:'', freeLabel:'', status:'idle', remaining:1500, elapsed:0, anchor:0, end:0}; }
+function focusDefaults() { return {preset:25, breakPreset:5, soundEnabled:true, sessionPreset:0, mode:'focus', taskId:'', freeLabel:'', status:'idle', remaining:1500, elapsed:0, anchor:0, end:0}; }
 function blank() {
   return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,captureShortcut:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
 }
@@ -289,7 +289,8 @@ function timerPanel(full=false) {
     (paper?'<div class="timer-row">'+external('Open source',paper.url||(paper.doi?'https://doi.org/'+paper.doi:''))+'</div>':'')+
     '<div class="timer-options" aria-label="Timer duration">'+options.map(amount=>'<button type="button" class="chip-button'+(length===amount?' selected':'')+'" data-action="duration" data-value="'+amount+'" aria-pressed="'+(length===amount)+'"'+(f.status!=='idle'?' disabled':'')+'>'+amount+' min</button>').join('')+
     iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus',running?'pause':'start','','primary',running?'pause':'play')+
-    (f.status==='idle' ? (isBreak?button('Skip break','skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+'</div></section>';
+    (f.status==='idle' ? (isBreak?button('Skip break','skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+
+    (running&&f.soundEnabled&&TimerAudio&&!timerChime?button('Enable sound in this tab','enable-timer-sound','','ghost'):'')+'</div></section>';
 }
 function firstBlockForm() { return quickTaskPanel(); }
 function dash() {
@@ -607,6 +608,7 @@ function syncMobileMenu() {
 }
 mobileMenuMedia.addEventListener('change',syncMobileMenu);
 function render() {
+  syncTimerChime(state.focus);
   const previous=rememberWorkspaceFocus();
   renderWorkspace();
   allQuickTaskPreviews();
@@ -802,7 +804,66 @@ function timerSettings() {
   dialog('Timer settings',form('timer-config',pair(
     field('Focus minutes','preset',f.preset,{type:'number',min:1,max:180,required:true}),
     field('Break minutes','breakPreset',f.breakPreset,{type:'number',min:1,max:60,required:true}))+
+    tick('soundEnabled','Play a sound when focus or break time ends',f.soundEnabled)+
+    txt('Keep Quod open in an unmuted tab to hear the chime. If you close it, the timer catches up when you return.')+
     txt('Quiet view hides the workspace. The optional Quod Focus Blocker companion can pause access to sites you choose.','meta'),'Save timer settings'));
+}
+const TimerAudio=window.AudioContext||window.webkitAudioContext;
+let timerChime=null;
+
+function scheduleTimerNotes(audio,when) {
+  const tone=audio.createOscillator(), gain=audio.createGain();
+  tone.connect(gain);
+  gain.connect(audio.destination);
+  gain.gain.value=0;
+  for(const [offset,frequency,length] of [[0,660,0.22],[0.27,880,0.42]]) {
+    const start=when+offset;
+    tone.frequency.setValueAtTime(frequency,start);
+    gain.gain.setValueAtTime(0,start);
+    gain.gain.linearRampToValueAtTime(0.18,start+0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001,start+length);
+    gain.gain.linearRampToValueAtTime(0,start+length+0.01);
+  }
+  tone.start(when);
+  tone.stop(when+0.71);
+  return tone;
+}
+function closeTimerChime(chime) {
+  if(!chime||chime.closed) return;
+  chime.closed=true;
+  if(timerChime===chime) timerChime=null;
+  chime.audio.close().catch(()=>{});
+}
+function syncTimerChime(focus) {
+  const chime=timerChime;
+  if(!chime) return;
+  if(focus?.status==='running'&&focus.soundEnabled&&focus.end===chime.end&&focus.soundOwner===chime.owner) return;
+  // Let the two notes finish if the workspace switches mode at the deadline.
+  if(focus?.status==='idle'&&focus.soundEnabled&&Date.now()>=chime.end&&chime.when!==null&&
+     chime.audio.state==='running'&&Math.abs(chime.audio.currentTime-chime.when)<1) return;
+  closeTimerChime(chime);
+}
+function armTimerChime() {
+  const f=state.focus;
+  if(!TimerAudio||!f.soundEnabled||f.status!=='running'||f.end<=Date.now()) return;
+  closeTimerChime(timerChime);
+  let audio;
+  try {audio=new TimerAudio();} catch {return;}
+  const chime={audio,end:f.end,owner:id(),when:null};
+  timerChime=chime;
+  f.soundOwner=chime.owner;
+  // Unlock from Start, Resume, or an explicit click in a reopened tab.
+  audio.resume().then(()=>{
+    if(timerChime!==chime) return;
+    const delay=(chime.end-Date.now())/1000;
+    if(delay<=0) return closeTimerChime(chime);
+    chime.when=audio.currentTime+delay;
+    scheduleTimerNotes(audio,chime.when).onended=()=>closeTimerChime(chime);
+  }).catch(()=>{
+    if(timerChime!==chime) return;
+    closeTimerChime(chime);
+    render();
+  });
 }
 function startTimer() {
   const f=state.focus;
@@ -819,6 +880,7 @@ function startTimer() {
   }
   const now=Date.now();
   f.anchor=now; f.end=now+f.remaining*1000; f.status='running';
+  armTimerChime();
   commit();
 }
 function pauseTimer() {
@@ -832,7 +894,7 @@ function pauseTimer() {
 }
 function pristineTimer(mode) {
   const f=state.focus;
-  Object.assign(f,{mode,status:'idle',sessionPreset:0,remaining:(mode==='break'?f.breakPreset:f.preset)*60,elapsed:0,anchor:0,end:0,sessionTitle:'',sessionRole:'',sessionStartedAt:0});
+  Object.assign(f,{mode,status:'idle',sessionPreset:0,remaining:(mode==='break'?f.breakPreset:f.preset)*60,elapsed:0,anchor:0,end:0,soundOwner:'',sessionTitle:'',sessionRole:'',sessionStartedAt:0});
 }
 function finishTimer(auto=false) {
   const f=state.focus;
@@ -1406,8 +1468,11 @@ async function handleSubmit(target) {
   }
   if(method==='timer-config'){
     const f=state.focus;
+    const enableSound=!f.soundEnabled&&data.soundEnabled==='on';
+    f.soundEnabled=data.soundEnabled==='on';
     f.preset=num(data.preset); f.breakPreset=num(data.breakPreset);
     if(f.status==='idle') pristineTimer(f.mode);
+    if(enableSound) armTimerChime();
     closeDialog();return commit('Timer settings saved.');
   }
   if(method==='shutdown'){
@@ -1581,6 +1646,7 @@ const actions={
     commit();grantChecklist(key);
   },
   'timer-settings':timerSettings,
+  'enable-timer-sound':()=>{armTimerChime();commit();},
   'rest-date':()=>dialog('Mark a rest day', form('rest-date',field('Date','date',today(),{type:'date',required:true}),'Save rest day')),
   rest:()=>{
     const date=today();
@@ -1765,14 +1831,21 @@ if(pilotLaunch&&state.support.pilot&&(today()<state.support.pilot.start||today()
   weekStart=state.support.pilot.start;
   zoom='week';
 }
-window.addEventListener('pagehide',()=>leaveRoom(false));
+window.addEventListener('pagehide',()=>{closeTimerChime(timerChime);leaveRoom(false);});
+window.addEventListener('pageshow',event=>{if(event.persisted){timerTick();render();}});
 window.addEventListener('storage',event=>{
   if(event.key!==STORE&&event.key!==null) return;
   if(event.newValue===storageRaw) return;
-  if(event.newValue&&stored&&!modal.open&&JSON.stringify(state)===storageRaw){
-    try{state=validated(JSON.parse(event.newValue));researchLock=state.support.researchLock;storageRaw=event.newValue;render();return;}
+  if(event.newValue){
+    try{
+      const saved=JSON.parse(event.newValue);
+      syncTimerChime(saved.focus);
+      if(stored&&!modal.open&&JSON.stringify(state)===storageRaw){
+        state=validated(saved);researchLock=state.support.researchLock;storageRaw=event.newValue;render();return;
+      }
+    }
     catch{}
-  }
+  } else closeTimerChime(timerChime);
   stored=false;storageIssue='Saved data changed in another tab. Back up work from this tab before loading the saved workspace.';
   render();
 });
