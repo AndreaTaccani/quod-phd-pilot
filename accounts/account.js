@@ -3,6 +3,7 @@ import {WorkspaceSync} from './sync.js';
 const el=id=>document.getElementById(id);
 const gate=el('account-gate'), form=el('email-form'), bar=el('account-bar'), menu=el('account-dialog');
 const config=window.quodConfig;
+document.querySelector('.skip')?.setAttribute('href','#account-gate');
 const client=window.supabase.createClient(config.url,config.key,{auth:{flowType:'pkce'}});
 const query=new URLSearchParams(location.search);
 const demo=query.get('demo')==='1';
@@ -13,6 +14,7 @@ let guestSnapshot=null, guestTransferPending=null;
 
 function showGate(title,message,showForm=false,retry=false){
   gate.hidden=false;
+  document.querySelector('.skip')?.setAttribute('href','#account-gate');
   el('workspace').hidden=true;
   bar.hidden=true;
   el('gate-heading').textContent=title;
@@ -20,6 +22,7 @@ function showGate(title,message,showForm=false,retry=false){
   form.hidden=!showForm;
   el('retry-open').hidden=!retry;
   el('continue-guest').hidden=Boolean(owner);
+  if(!gate.contains(document.activeElement)) el('gate-heading').focus();
 }
 function status(message){
   if(window.quodDeviceSaved?.()===false) message='Changes need a backup. Download your workspace from Account.';
@@ -41,6 +44,7 @@ async function loadWorkspace(){
     workspaceLoaded=true;
   }
   gate.hidden=true;
+  document.querySelector('.skip')?.setAttribute('href','#main');
   el('workspace').hidden=false;
   bar.hidden=demo;
 }

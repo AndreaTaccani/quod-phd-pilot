@@ -350,3 +350,37 @@ test('repeated carry-over offers an actionable starter and preserves the origina
   assert.equal(withResponse.title,'Check the definition of flatness');
   assert.ok(P.suggestSmallerStep(task('old','Read old paper',{lastTouched:'2026-11-01'}),{today}));
 });
+
+test('a six-hour budget remains unchanged when explicitly allowing a one-hour task after five and a half hours',()=>{
+  const tasks=[task('reserved','Existing work',{planDate:today,startTime:'09:00',minutes:330}),task('extra','Write final proof',{minutes:60})];
+  const options={today,tasks,budgetMinutes:360,workStart:'09:00',workEnd:'17:00'};
+  const before=JSON.stringify(options);
+  const normal=P.suggestDayPlan(options);
+  assert.equal(normal.suggestions.length,0);
+  assert.equal(normal.committedMinutes,330);
+  assert.equal(normal.remainingMinutes,30);
+  const override=P.suggestDayPlan({...options,allowOverBudget:true});
+  assert.equal(override.suggestions.length,1);
+  assert.equal(override.suggestions[0].taskId,'extra');
+  assert.equal(override.suggestions[0].minutes,60);
+  assert.equal(override.suggestions[0].startTime,'14:30');
+  assert.equal(override.budgetMinutes,360);
+  assert.equal(override.committedMinutes+override.addedMinutes,390);
+  assert.equal(override.remainingMinutes,0);
+  assert.ok(override.suggestions[0].reason.includes('Beyond your research budget'));
+  assert.equal(JSON.stringify(options),before);
+  // An override never overrides the calendar or silently moves existing work.
+  const blocked=P.suggestDayPlan({...options,allowOverBudget:true,busyEvents:[{date:today,startTime:'14:30',endTime:'17:00'}]});
+  assert.equal(blocked.suggestions.length,0);
+  assert.equal(P.suggestDayPlan({...options,budgetMinutes:0,allowOverBudget:true}).suggestions[0].minutes,60);
+});
+
+test('recorded research counts toward the target but explicit extra tasks retain their full duration',()=>{
+  const tasks=[task('extra','Write final proof',{minutes:60})],logs=[{date:today,kind:'Effort',role:'Research',minutes:330}];
+  const options={today,tasks,logs,budgetMinutes:360};
+  assert.equal(P.suggestDayPlan(options).suggestions.length,0);
+  const plan=P.suggestDayPlan({...options,allowOverBudget:true});
+  assert.equal(plan.spentMinutes,330);
+  assert.equal(plan.addedMinutes,60);
+  assert.equal(plan.committedMinutes+plan.addedMinutes-plan.budgetMinutes,30);
+});

@@ -25,6 +25,7 @@ function projectsHomeView() {
 }
 
 function quickTaskForm({compact=false,preset={}}={}) {
+  const previewId='quick-preview-'+id();
   const details=pair(select('When','quickWhen',[['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
     field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
     '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
@@ -32,8 +33,9 @@ function quickTaskForm({compact=false,preset={}}={}) {
       select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto'))+
     field('Due date (optional)','quickDue','',{type:'date'});
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
-    field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes'})+
-    '<div class="quick-preview" data-quick-preview aria-live="polite">Today · 30 min · Research</div>'+
+    field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes',describedBy:previewId})+
+    '<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div>'+
+    '<p class="budget-notice" data-quick-budget role="status" hidden></p>'+
     '<details class="details-options quick-options"><summary>Adjust details</summary><div class="form-grid">'+details+'</div></details>'+
     '<p class="error-text" data-error role="alert" hidden></p><div class="quick-actions">'+
     '<button class="btn primary" type="submit" value="add">Add task</button><button class="btn secondary" type="submit" value="start">'+glyph('play')+'Start now</button>'+
@@ -95,6 +97,16 @@ function quickTaskCandidate(target,data) {
   candidate.quickPlanned=true;
   return candidate;
 }
+// A budget forecasts workload; it must never change a chosen task duration.
+function quickBudgetMessage(candidate) {
+  if(!hasText(candidate.title)||candidate.role!=='Research'||!validDay(candidate.planDate)||
+     !Number.isInteger(candidate.minutes)||candidate.minutes<1||candidate.minutes>720) return '';
+  const budget=researchBudget(candidate.planDate);
+  const projected=researchCommitmentFor(candidate.planDate).committedMinutes+candidate.minutes;
+  if(projected<=budget) return '';
+  return 'With this task: '+workDuration(Math.ceil(projected))+' of '+workDuration(budget)+' budget · '+
+    workDuration(Math.ceil(projected-budget))+' over budget. You can still add or start it.';
+}
 function quickTaskSummary(candidate) {
   return [candidate.planDate?candidate.planDate===today()?'Today':displayDate(candidate.planDate):'Saved for later',
     workDuration(candidate.minutes),candidate.planKind==='reading'?'Reading':candidate.role,
@@ -106,7 +118,11 @@ function updateQuickTaskPreview(target) {
   target.elements.quickDate.disabled=target.elements.quickWhen.value!=='date';
   const data=readForm(target), candidate=quickTaskCandidate(target,data);
   const preview=$('[data-quick-preview]',target);
-  preview.textContent=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.join(' '):'');
+  const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.join(' '):'');
+  if(preview.textContent!==summary) preview.textContent=summary;
+  const notice=$('[data-quick-budget]',target), warning=quickBudgetMessage(candidate);
+  if(notice.textContent!==warning) notice.textContent=warning;
+  notice.hidden=!warning;
   const start=$('button[value="start"]',target);
   start.disabled=Boolean(candidate.planDate&&candidate.planDate!==today());
   start.title=start.disabled?'Choose today to start this task now.':'';
@@ -143,14 +159,20 @@ function plannerBudget(date) {
   const span=(QuodCalendar.stampForDay(date,calendar.workEnd)-QuodCalendar.stampForDay(date,calendar.workStart))/60000;
   return {minutes:Math.min(base,Math.max(0,span-busy)),events,startTime:calendar.workStart,endTime:calendar.workEnd};
 }
-function makeDaySuggestion(date=today()) {
+function makeDaySuggestion(date=today(),allowOverBudget=false) {
   const budget=plannerBudget(date);
   return QuodProductivity.suggestDayPlan({today:date,now:Date.now(),dailyResearchMinutes:state.workHours.days[date]?.research,tasks:state.tasks,logs:state.logs,projects:state.projects,
-    budgetMinutes:budget.minutes,maintenanceLimit,busyEvents:budget.events,startTime:budget.startTime,endTime:budget.endTime});
+    budgetMinutes:budget.minutes,allowOverBudget,maintenanceLimit,busyEvents:budget.events,startTime:budget.startTime,endTime:budget.endTime});
 }
-function suggestDayDialog(date=today()) {
-  const result=makeDaySuggestion(date);
-  pendingDayPlan={...result,date};
+function suggestDayDialog(date=today(),allowOverBudget=false) {
+  const result=makeDaySuggestion(date,allowOverBudget);
+  pendingDayPlan={...result,date,allowOverBudget};
+  const toggle=button(allowOverBudget?'Only suggest within budget':'Include work beyond budget',
+    allowOverBudget?'suggest-day-within':'suggest-day-over',date,'secondary');
+  const projected=result.committedMinutes+result.addedMinutes, target=researchBudget(date);
+  const budgetNote=allowOverBudget&&projected>target?
+    txt('Adding every proposed task would put the day at '+workDuration(Math.ceil(projected))+' of '+workDuration(target)+' budget · '+workDuration(Math.ceil(projected-target))+' over budget. Your budget stays unchanged.','budget-notice'):'';
+
   const rows=result.suggestions.map((item,index)=>{
     const task=find('tasks',item.taskId);
     if(!task) return '';
@@ -158,10 +180,11 @@ function suggestDayDialog(date=today()) {
       e([item.startTime,workDuration(item.minutes),item.reason].filter(Boolean).join(' · '))+'</span></span></label>';
   }).join('');
   dialog('Suggested plan for '+(date===today()?'today':displayDate(date)),rows?form('apply-day-plan',
-    txt('Choose what to add. Existing plans stay where you put them.','muted')+rows+
-    txt('Suggested times use your '+loadCalendar(state.calendar).workStart+'–'+loadCalendar(state.calendar).workEnd+' workday and calendar events. You can change each task afterward.','meta'),'Add selected tasks'):
-    txt('There is no unscheduled work that fits this day. Add a task, adjust your budget, or leave the space free.','muted')+
-    '<div class="form-actions">'+cancel()+button('Try tomorrow','suggest-day-tomorrow',date,'secondary')+button('All tasks','page-from-dialog','tasks','ghost')+'</div>');
+    txt('Choose what to add. Existing plans stay where you put them.','muted')+budgetNote+rows+
+    txt('Suggested times use your '+loadCalendar(state.calendar).workStart+'–'+loadCalendar(state.calendar).workEnd+' workday and calendar events. You can change each task afterward.','meta')+
+    '<div>'+toggle+'</div>','Add selected tasks'):
+    txt('No unscheduled work fits the current suggestion settings. You can still add work manually, or change which tasks Quod suggests.','muted')+
+    '<div class="form-actions">'+toggle+cancel()+button('Try tomorrow','suggest-day-tomorrow',date,'secondary')+button('All tasks','page-from-dialog','tasks','ghost')+'</div>');
 }
 function dismissedSuggestion(key) { return arr(state.support.dismissedSuggestions).includes(key); }
 function smartSuggestionsPanel() {
@@ -239,7 +262,7 @@ async function quickstartSubmit(method,target,data) {
     if(!selected.length) throw Error('Choose at least one task.');
     const day=pendingDayPlan.date;
     if(!validDay(day)||day<today()) throw Error('This plan is out of date. Close this window and request a fresh plan.');
-    const current=makeDaySuggestion(day).suggestions;
+    const current=makeDaySuggestion(day,pendingDayPlan.allowOverBudget===true).suggestions;
     const proposals=selected.map(item=>{
       const live=current.find(value=>value.taskId===item.taskId);
       const task=find('tasks',item.taskId);
@@ -276,6 +299,8 @@ const quickstartActions={
   'quick-capture':()=>quickTaskDialog(),
   'show-timer':()=>document.getElementById('today-timer')?.scrollIntoView({block:'center',behavior:'smooth'}),
   'suggest-day':()=>suggestDayDialog(),
+  'suggest-day-over':date=>suggestDayDialog(validDay(date)?date:today(),true),
+  'suggest-day-within':date=>suggestDayDialog(validDay(date)?date:today(),false),
   'suggest-day-tomorrow':date=>suggestDayDialog(shift(validDay(date)?date:today(),1)),
   'suggest-smaller':suggestedStarter,
   'suggest-repeat':suggestedRepeat,

@@ -188,3 +188,38 @@ dialog[data-locked] [data-action=close] { display:none; }
 @media(max-width:1100px){.today-layout{gap:17px;grid-template-columns:minmax(0,1.4fr) minmax(250px,1fr)}.quick-entry{padding:22px}.today-side .panel{padding:19px}}
 @media(max-width:920px){.today-layout{grid-template-columns:minmax(0,1fr)}.today-side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}.day-heading h1{max-width:25ch}}
 @media(max-width:690px){.day-heading{margin-bottom:24px}.day-heading h1{font-size:clamp(2rem,7.8vw,2.9rem)}.quick-entry,.compact-entry,.next-card{padding:20px 17px}.today-side{grid-template-columns:minmax(0,1fr)}.quick-actions{gap:6px}.quick-actions>.btn{padding-inline:11px}.context-nav{gap:4px;margin-bottom:19px}.context-nav .chip-button{white-space:normal;padding:8px 10px}.quick-entry>h2{font-size:1.8rem}.next-card>h2{font-size:1.7rem}.today-main .task-row{flex-wrap:wrap}.today-main .task-row>.grow{flex:1;min-width:150px}.sidebar-settings{padding-top:5px}.today-layout{gap:19px}}
+
+/* Accessible interaction targets, keyboard focus and readable form controls. */
+:root{--muted:#4b5a50;--light:#536257;--control-border:#77877c}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid #214638;outline-offset:3px;box-shadow:0 0 0 2px #fff}
+:where(button,a,input,select,textarea,summary,[tabindex]){scroll-margin-block:85px 20px}
+input:not([type=checkbox]),select,textarea{border-color:var(--control-border);min-height:44px}
+input::placeholder,textarea::placeholder{color:#58665d;opacity:1}
+.btn,.chip-button,.zoom-button,.text-btn{min-height:44px}
+.btn,.chip-button,.zoom-button{white-space:normal;text-align:center;overflow-wrap:anywhere}
+.icon-btn,.task-check{width:44px;height:44px;min-width:44px;min-height:44px}
+.task-check{border-color:#63796a}
+.task-check .icon{width:19px;height:19px}
+.task-title{min-height:32px}
+details>summary{min-height:32px;cursor:pointer}
+.nav-more>summary{min-height:44px}
+.nav-button.active{border-left:3px solid var(--green)}
+.timer-row,.timer-options{flex-wrap:wrap}
+.tick{min-height:44px;align-items:center}
+.tick input[type=checkbox]{width:22px;height:22px;flex:none;accent-color:var(--green)}
+dialog{scroll-padding-top:95px;scroll-padding-bottom:16px}
+.dialog-body [data-error]:focus{outline:2px solid currentColor;outline-offset:4px}
+@media(max-width:690px){
+  input:not([type=checkbox]),select,textarea{font-size:1rem}
+  .task-row,.list-row{flex-wrap:wrap}
+  .row-actions{flex-wrap:wrap;justify-content:flex-end}
+  .crumb{min-width:0;white-space:normal}
+  .top-actions{flex:none}
+  .topbar .btn{min-height:44px}
+  .main,.panel,.dialog-body{overflow-wrap:anywhere}
+  .account-bar .btn{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media(forced-colors:active){button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid Highlight;box-shadow:none}.nav-button.active,.chip-button.selected,.task-check[aria-pressed=true]{border:2px solid Highlight}.task-check{border-color:ButtonText}}
+
+.budget-notice{margin:0;padding:10px 12px;border-left:3px solid #98622b;background:#fbf4e9;color:#654319;border-radius:4px;font-size:.85rem;line-height:1.5;overflow-wrap:anywhere}
