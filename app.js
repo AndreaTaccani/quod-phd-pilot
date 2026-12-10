@@ -140,11 +140,11 @@ function invalidScheduleFields(item) {
     !(field==='startTime'?validTime(item[field]):validDay(item[field])));
 }
 function validated(data) {
-  if (!data || data.version!==1 || !Array.isArray(data.rest)) throw Error('Choose a Quod JSON backup.');
+  if (!data || data.version!==1 || !Array.isArray(data.rest)) throw Error(quodText("Choose a Quod JSON backup."));
   const records={projects:[],...data};
   for(const key of collections){
     const items=records[key];
-    if(!Array.isArray(items)||!items.every(item=>item&&typeof item==='object'&&typeof item.id==='string'&&typeof item.title==='string')) throw Error('Choose a Quod JSON backup.');
+    if(!Array.isArray(items)||!items.every(item=>item&&typeof item==='object'&&typeof item.id==='string'&&typeof item.title==='string')) throw Error(quodText("Choose a Quod JSON backup."));
     if(new Set(items.map(item=>item.id)).size!==items.length) throw Error('This backup contains duplicate records in '+key+'. Choose another backup.');
     if(items.some(item=>invalidScheduleFields(item).length)) throw Error('This backup contains an invalid date or time in '+key+'. Choose another backup.');
   }
@@ -230,14 +230,14 @@ function notify(message) {
 function nav() {
   const primary=[['today','Today','sun'],['projects','Projects','columns'],['reading','Library','book'],['calendar','Calendar','calendar'],['log','Progress','journal']];
   const selected=primarySection(active);
-  return '<aside id="workspace-menu" class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">Room for your research</span></span></button><nav aria-label="Main navigation">'+
+  return '<aside id="workspace-menu" class="sidebar" aria-label="'+e(quodText("Workspace menu"))+'"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">'+e(quodText("Room for your research"))+'</span></span></button><nav aria-label="'+e(quodText("Main navigation"))+'">'+
     primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(quodText(name))+'</button>').join('')+
-    '</nav><details class="nav-more"><summary>More tools</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(quodText(name),'page',key,'nav-button',icon)).join('')+'</details>'+
-    '<div class="sidebar-settings">'+button('Settings & export','page','settings','nav-button','settings')+'</div>'+
+    '</nav><details class="nav-more"><summary>'+e(quodText("More tools"))+'</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(quodText(name),'page',key,'nav-button',icon)).join('')+'</details>'+
+    '<div class="sidebar-settings">'+button(quodText("Settings & export"),'page','settings','nav-button','settings')+'</div>'+
     '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+e(quodText(stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup'))+'</span></div></aside>';
 }
 function header() {
-  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-controls="workspace-menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(quodText(pageNames[active]))+'</strong></div><div class="top-actions">'+button('Add task','quick-task','','primary','plus').replace('data-action="quick-task"', 'data-action="quick-task"'+(state.settings.captureShortcut!==false?' aria-keyshortcuts="C"':''))+'</div></header>';
+  return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="'+e(quodText("Toggle menu"))+'" aria-controls="workspace-menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(quodText(pageNames[active]))+'</strong></div><div class="top-actions">'+button(quodText("Add task"),'quick-task','','primary','plus').replace('data-action="quick-task"', 'data-action="quick-task"'+(state.settings.captureShortcut!==false?' aria-keyshortcuts="C"':''))+'</div></header>';
 }
 function heading(title, subtitle, action='', kicker='') {
   return '<header class="page-head"><div>'+(kicker?'<p class="eyebrow date-heading">'+e(kicker)+'</p>':'')+'<h1 tabindex="-1">'+e(title)+'</h1>'+txt(subtitle,'')+'</div>'+action+'</header>';
@@ -284,13 +284,13 @@ function timerPanel(full=false) {
   const length=isBreak?f.breakPreset:(f.sessionPreset||f.preset);
   const options=[...new Set([...(isBreak?[3,5,10]:[5,15,25,45]),length])].sort((a,b)=>a-b);
   return '<section class="panel timer-panel"><div class="panel-head"><div class="timer-top"><span class="timer-header-icon">'+glyph(isBreak?'leaf':'timer')+'</span><h2>'+e(quodText(isBreak?'Take a break':'Focus timer'))+'</h2></div>'+
-    (full?'':iconButton('Open distraction-free view','maximize','quiet'))+'</div>'+
-    '<p class="timer-display" data-clock role="timer" aria-label="Time remaining" aria-live="off">'+asClock(f.seconds)+'</p><p class="timer-task">'+(isBreak?e(quodText('Take a moment away from your work.')): e(f.sessionTitle||task?.title||quodText('Choose an action from Today.')))+'</p>'+(!isBreak?obstacleLine(task):'')+(f.status==='idle'&&!isBreak?'<div class="timer-row">'+button(quodText(task?'Change task':'Choose task'),'pick-focus',task?.id||'','ghost','checklist')+'</div>':'')+
+    (full?'':iconButton(quodText("Open distraction-free view"),'maximize','quiet'))+'</div>'+
+    '<p class="timer-display" data-clock role="timer" aria-label="'+e(quodText("Time remaining"))+'" aria-live="off">'+asClock(f.seconds)+'</p><p class="timer-task">'+(isBreak?e(quodText('Take a moment away from your work.')): e(f.sessionTitle||task?.title||quodText('Choose an action from Today.')))+'</p>'+(!isBreak?obstacleLine(task):'')+(f.status==='idle'&&!isBreak?'<div class="timer-row">'+button(quodText(task?'Change task':'Choose task'),'pick-focus',task?.id||'','ghost','checklist')+'</div>':'')+
     (paper?'<div class="timer-row">'+external('Open source',paper.url||(paper.doi?'https://doi.org/'+paper.doi:''))+'</div>':'')+
-    '<div class="timer-options" aria-label="Timer duration">'+options.map(amount=>'<button type="button" class="chip-button'+(length===amount?' selected':'')+'" data-action="duration" data-value="'+amount+'" aria-pressed="'+(length===amount)+'"'+(f.status!=='idle'?' disabled':'')+'>'+amount+' min</button>').join('')+
-    iconButton('Timer settings','settings','timer-settings')+'</div><div class="timer-row">'+button(quodText(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus'),running?'pause':'start','','primary',running?'pause':'play')+
-    (f.status==='idle' ? (isBreak?button('Skip break','skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+
-    (running&&f.soundEnabled&&TimerAudio&&!timerChime?button('Enable sound in this tab','enable-timer-sound','','ghost'):'')+'</div></section>';
+    '<div class="timer-options" aria-label="'+e(quodText("Timer duration"))+'">'+options.map(amount=>'<button type="button" class="chip-button'+(length===amount?' selected':'')+'" data-action="duration" data-value="'+amount+'" aria-pressed="'+(length===amount)+'"'+(f.status!=='idle'?' disabled':'')+'>'+amount+' min</button>').join('')+
+    iconButton(quodText("Timer settings"),'settings','timer-settings')+'</div><div class="timer-row">'+button(quodText(running?'Pause':paused?'Resume':isBreak?'Start break':'Start focus'),running?'pause':'start','','primary',running?'pause':'play')+
+    (f.status==='idle' ? (isBreak?button(quodText("Skip break"),'skip-break','','ghost'):'') : iconButton(isBreak?'End break':'End and log session','stop','stop'))+
+    (running&&f.soundEnabled&&TimerAudio&&!timerChime?button(quodText("Enable sound in this tab"),'enable-timer-sound','','ghost'):'')+'</div></section>';
 }
 function firstBlockForm() { return quickTaskPanel(); }
 function dash() {
@@ -304,24 +304,24 @@ function dash() {
   const rest=workRestDay(today());
   const over=planned>budget;
   const ratio=budget?Math.min(100,Math.round(planned/budget*100)):planned?100:0;
-  const nextCard=next?'<section class="next-card"><p class="eyebrow">Up next</p><h2>'+e(next.title)+'</h2>'+txt([taskProject(next)?.title,workDuration(num(next.minutes))].filter(Boolean).join(' · '),'muted')+
+  const nextCard=next?'<section class="next-card"><p class="eyebrow">'+e(quodText("Up next"))+'</p><h2>'+e(next.title)+'</h2>'+txt([taskProject(next)?.title,workDuration(num(next.minutes))].filter(Boolean).join(' · '),'muted')+
     (next.doneLooks&&next.doneLooks!==next.title?txt('Done when '+next.doneLooks,'meta compact'):'')+
     '<div class="inline wrap-inline compact">'+button(quodText(activeTimer?'Open timer':'Start working'),activeTimer?'show-timer':'start-planned',next.id,'primary','play')+
-    button('Make it easier to start','friction',next.id,'ghost')+'</div></section>':'';
+    button(quodText("Make it easier to start"),'friction',next.id,'ghost')+'</div></section>':'';
   const open=tasks.filter(t=>t.status!=='Done'), done=tasks.filter(t=>t.status==='Done');
-  return '<header class="page-head day-heading"><div><p class="eyebrow">Today</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button('Calendar','page','calendar','secondary','calendar')+'</header>'+
+  return '<header class="page-head day-heading"><div><p class="eyebrow">'+e(quodText("Today"))+'</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button(quodText("Calendar"),'page','calendar','secondary','calendar')+'</header>'+
     '<div class="today-layout"><div class="today-main stack">'+(first?quickTaskPanel():nextCard+quickTaskPanel(true))+
-    (!first?panel('Your day',open.length?open.map(t=>taskRow(t)).join(''):empty('Nothing planned for today. Add a task or choose from your saved work.'),{action:button('Suggest my day','suggest-day','','secondary','spark')}):'')+
-    (done.length?'<details class="completed-today"><summary>'+done.length+' completed today</summary>'+done.map(t=>taskRow(t)).join('')+'</details>':'')+
+    (!first?panel(quodText("Your day"),open.length?open.map(t=>taskRow(t)).join(''):empty(quodText("Nothing planned for today. Add a task or choose from your saved work.")),{action:button(quodText("Suggest my day"),'suggest-day','','secondary','spark')}):'')+
+    (done.length?'<details class="completed-today"><summary>'+done.length+' '+e(quodText('completed today'))+'</summary>'+done.map(t=>taskRow(t)).join('')+'</details>':'')+
     smartSuggestionsPanel()+resumeWorkPanel()+
-    '<div class="today-links">'+button('All tasks','page','tasks','ghost','map')+button('Projects','page','projects','ghost','columns')+button('Close day','shutdown','','ghost','moon')+'</div></div>'+
-    '<aside class="today-side stack">'+panel('Research time','<div class="budget-top"><div class="budget-remaining"><span class="meta">Remaining planned work</span><strong data-research-remaining>'+e(workDuration(Math.ceil(commitment.reservedMinutes)))+'</strong></div>'+button('Adjust budget','work-day',today(),'ghost')+'</div>'+
-      '<p class="meta">Daily budget: '+e(workDuration(budget))+'</p>'+
-      '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Research time against budget" aria-valuetext="'+e(researchPlanSummary(tasks,budget))+'"></progress>'+txt(researchPlanSummary(tasks,budget),'meta')+
+    '<div class="today-links">'+button(quodText("All tasks"),'page','tasks','ghost','map')+button(quodText("Projects"),'page','projects','ghost','columns')+button(quodText("Close day"),'shutdown','','ghost','moon')+'</div></div>'+
+    '<aside class="today-side stack">'+panel(quodText("Research time"),'<div class="budget-top"><div class="budget-remaining"><span class="meta">'+e(quodText("Remaining planned work"))+'</span><strong data-research-remaining>'+e(workDuration(Math.ceil(commitment.reservedMinutes)))+'</strong></div>'+button(quodText("Adjust budget"),'work-day',today(),'ghost')+'</div>'+
+      '<p class="meta">'+e(quodText('Daily budget:'))+' '+e(workDuration(budget))+'</p>'+
+      '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="'+e(quodText("Research time against budget"))+'" aria-valuetext="'+e(researchPlanSummary(tasks,budget))+'"></progress>'+txt(researchPlanSummary(tasks,budget),'meta')+
       txt(rest?'Marked as a rest day. You can still add work if you choose.':workBudgetExplanation(today()),'meta compact')+
-      (over?txt('Your budget is a target, not a limit. You can keep this plan, add more work, or move tasks to another day.','meta compact'):'')+
-      (!first?button('Suggest my day','suggest-day','','ghost','spark'):'')+
-      '<details class="compact"><summary>Working hours</summary>'+button('Teaching & work hours','work-hours','','ghost')+'</details>')+
+      (over?txt(quodText("Your budget is a target, not a limit. You can keep this plan, add more work, or move tasks to another day."),'meta compact'):'')+
+      (!first?button(quodText("Suggest my day"),'suggest-day','','ghost','spark'):'')+
+      '<details class="compact"><summary>'+e(quodText("Working hours"))+'</summary>'+button(quodText("Teaching & work hours"),'work-hours','','ghost')+'</details>')+
     (activeTimer||!first?'<div id="today-timer">'+timerPanel()+'</div>':'')+todayCalendarPanel()+
     (state.logs.length?finishFeed():'')+'</aside></div>';
 }
@@ -334,8 +334,8 @@ function pagedTaskList(items,key,label,format) {
   const rows=items.slice(start,end).map(format).join('');
   if(!last) return rows;
   const controls=position=>'<nav class="inline wrap-inline" aria-label="'+e(label+' pages '+position)+'">'+
-    (page>0?button('Previous','task-page',key+'|-1','ghost'):'')+
-    (page<last?button('Next','task-page',key+'|1','ghost'):'')+'</nav>';
+    (page>0?button(quodText("Previous"),'task-page',key+'|-1','ghost'):'')+
+    (page<last?button(quodText("Next"),'task-page',key+'|1','ghost'):'')+'</nav>';
   return '<div class="task-page-bar"><p class="meta" tabindex="-1" data-task-page-start="'+key+'">'+
     (start+1)+'–'+end+' of '+items.length+' '+e(label)+'</p>'+controls('before list')+'</div>'+rows+
     '<div class="task-page-bar task-page-bottom">'+controls('after list')+'</div>';
@@ -390,15 +390,15 @@ function openHorizon(stage='All statuses') {
 function tasksView() {
   const filtered=horizonMatches();
   const waiting=state.tasks.filter(t=>!t.archivedAt&&t.status==='Waiting');
-  const search=field('Search actions','horizonSearch',horizonQuery,{type:'search',placeholder:'Search titles, notes, projects, or sections'});
-  return heading('All tasks','Keep work here until you are ready to plan it.',button('Add task','quick-task','','primary','plus'))+
+  const search=field(quodText("Search actions"),'horizonSearch',horizonQuery,{type:'search',placeholder:'Search titles, notes, projects, or sections'});
+  return heading(quodText("All tasks"),'Keep work here until you are ready to plan it.',button(quodText("Add task"),'quick-task','','primary','plus'))+
     filters(['All roles',...roles],taskFilter.role,'role-filter')+filters(['All statuses',...taskStages],taskFilter.stage,'task-filter')+
-    (['Teaching','Service'].includes(taskFilter.role)?'<div class="flow-toolbar">'+button('Switch to deep research','research','','secondary','leaf')+'</div>':'')+
-    '<div class="grid"><div class="stack">'+panel('Actions',search+'<p class="meta" id="horizon-match-count" role="status">'+e(horizonMatchText(filtered))+'</p>'+
+    (['Teaching','Service'].includes(taskFilter.role)?'<div class="flow-toolbar">'+button(quodText("Switch to deep research"),'research','','secondary','leaf')+'</div>':'')+
+    '<div class="grid"><div class="stack">'+panel(quodText("Actions"),search+'<p class="meta" id="horizon-match-count" role="status">'+e(horizonMatchText(filtered))+'</p>'+
     '<div id="horizon-results">'+horizonActionRows(filtered)+'</div>')+archivePanel()+'</div>'+
-    '<div class="stack">'+panel('Break down a goal',txt('Name the larger goal, then write the actions you can start in one sitting.','muted')+'<div class="compact">'+button('Break down a goal','decompose','','secondary','spark')+'</div>',{className:'subtle'})+
-    decisionDrawer()+(planQueue()||'')+inboxMarkup()+panel('Waiting on',waiting.slice(0,5).map(t=>listRow(t.title,txt(t.waiting||'Dependency unspecified')+txt(t.date?'Follow up '+displayDate(t.date):''),edit('tasks',t))).join('')||empty('No tasks are waiting.'),
-    {action:waiting.length>5?button('View all waiting','waiting-tasks','','ghost'):''})+'</div></div>';
+    '<div class="stack">'+panel(quodText("Break down a goal"),txt('Name the larger goal, then write the actions you can start in one sitting.','muted')+'<div class="compact">'+button(quodText("Break down a goal"),'decompose','','secondary','spark')+'</div>',{className:'subtle'})+
+    decisionDrawer()+(planQueue()||'')+inboxMarkup()+panel(quodText("Waiting on"),waiting.slice(0,5).map(t=>listRow(t.title,txt(t.waiting||'Dependency unspecified')+txt(t.date?'Follow up '+displayDate(t.date):''),edit('tasks',t))).join('')||empty(quodText("No tasks are waiting.")),
+    {action:waiting.length>5?button(quodText("View all waiting"),'waiting-tasks','','ghost'):''})+'</div></div>';
 }
 function roadmapView() {
   const items=[...state.milestones].sort(dateOrder);
@@ -414,8 +414,8 @@ function roadmapView() {
       links.map(n=>button(n.title,'edit',frag('notes',n.id),'ghost','link')).join('')+'</div>':''),
       edit('milestones',m)+iconButton('Add task for '+m.title,'plus','milestone-task',m.id));
   }).join('')+'</div></div>').join('');
-  return heading('Roadmap','Connect your long-range milestones to the work you can start today.',button('Add milestone','new','milestones','primary','plus'))+
-    panel('Degree timeline','<div class="road-line">'+(content||empty('Start with a chapter, proposal, or another milestone that matters to you.'))+'</div>');
+  return heading(quodText("Roadmap"),'Connect your long-range milestones to the work you can start today.',button(quodText("Add milestone"),'new','milestones','primary','plus'))+
+    panel(quodText("Degree timeline"),'<div class="road-line">'+(content||empty('Start with a chapter, proposal, or another milestone that matters to you.'))+'</div>');
 }
 function readingView() {
   const items=state.reading.filter(item=>readFilter==='All'||item.stage===readFilter);
@@ -428,20 +428,20 @@ function readingView() {
     return '<div class="list-row"><div class="grow"><h4>'+e(item.title)+'</h4>'+citation+
     '<div class="inline wrap-inline compact">'+badge(item.stage,'neutral')+(item.zotero?badge('Zotero','neutral'):'')+
     external('Open source',item.url||(item.doi?'https://doi.org/'+item.doi:''))+
-    button('Plan reading','plan-reading',item.id,'ghost','calendar')+
-    (item.stage==='Synthesized'?(item.recallNote?button('Practice recall','review-paper',item.id,'ghost','book'):''):button('Mark read','recall-paper',item.id,'secondary','check'))+'</div>'+
+    button(quodText("Plan reading"),'plan-reading',item.id,'ghost','calendar')+
+    (item.stage==='Synthesized'?(item.recallNote?button(quodText("Practice recall"),'review-paper',item.id,'ghost','book'):''):button(quodText("Mark read"),'recall-paper',item.id,'secondary','check'))+'</div>'+
     related.map(n=>'<div class="reading-note">'+button(n.title,'edit',frag('notes',n.id),'ghost','link')+'</div>').join('')+'</div>'+
-    '<div class="row-actions">'+iconButton('Add linked note','link','paper-note',item.id)+edit('reading',item)+'</div></div>';
+    '<div class="row-actions">'+iconButton(quodText("Add linked note"),'link','paper-note',item.id)+edit('reading',item)+'</div></div>';
   }).join('');
-  return heading('Library','Papers, books and notes for your research.',button('Add reference','new','reading','primary','plus'))+
-    '<div class="inline wrap-inline" style="margin-bottom:15px">'+button('Import BibTeX','bib-import','','secondary','download')+button('Zotero sync','zotero','','secondary','link')+'</div>'+
-    filters(['All',...readStages],readFilter,'read-filter')+'<div class="grid">'+panel('Reading queue',progress+(readingRows||empty('Add or import a reference to start triage.')))+
-    '<div class="stack">'+(reviewPanel()?panel('Papers to review',reviewPanel(),{className:'subtle'}):'')+panel('Linked notes',notes.length?notes.map(n=>{
+  return heading(quodText("Library"),'Papers, books and notes for your research.',button(quodText("Add reference"),'new','reading','primary','plus'))+
+    '<div class="inline wrap-inline" style="margin-bottom:15px">'+button(quodText("Import BibTeX"),'bib-import','','secondary','download')+button(quodText("Zotero sync"),'zotero','','secondary','link')+'</div>'+
+    filters(['All',...readStages],readFilter,'read-filter')+'<div class="grid">'+panel(quodText("Reading queue"),progress+(readingRows||empty(quodText("Add or import a reference to start triage."))))+
+    '<div class="stack">'+(reviewPanel()?panel(quodText("Papers to review"),reviewPanel(),{className:'subtle'}):'')+panel(quodText("Linked notes"),notes.length?notes.map(n=>{
       const linked=find('reading',n.paper), milestone=find('milestones',n.milestone);
       return listRow(n.title,txt(n.body,'format small')+txt(n.question?'Research question · '+n.question:'')+
         '<div class="inline wrap-inline">'+(linked?button(linked.title,'edit',frag('reading',linked.id),'ghost','book'):'')+
         (milestone?button(milestone.title,'edit',frag('milestones',milestone.id),'ghost','flag'):'')+'</div>',edit('notes',n));
-    }).join(''):empty('Link a paper to a chapter, milestone, or research question.'),{action:button('Add note','new','notes','secondary','plus')})+'</div></div>';
+    }).join(''):empty('Link a paper to a chapter, milestone, or research question.'),{action:button(quodText("Add note"),'new','notes','secondary','plus')})+'</div></div>';
 }
 const isGrant = item => ['Grant','Fellowship'].includes(item.kind);
 function prepEntries(item) {
@@ -461,7 +461,7 @@ function grantChecklist(key) {
   const item=find('pipeline',key);
   if(!item) return;
   const steps=prepEntries(item);
-  dialog('Preparation checklist','<div class="form-grid">'+txt(item.title,'plan-question')+
+  dialog(quodText("Preparation checklist"),'<div class="form-grid">'+txt(item.title,'plan-question')+
     (steps.length?steps.map(step=>'<div class="inline"><div class="grow">'+txt(step.title,'')+txt(displayDate(step.date))+'</div>'+
       button(arr(item.prepDone).includes(step.key)?'Reopen':'Mark done','prep-toggle',frag(key,step.key),'secondary')).join(''):empty('Add a deadline and preparation steps to start your checklist.'))+
     '<div class="form-actions">'+cancel()+'</div></div>');
@@ -473,7 +473,7 @@ function pipelineView() {
   const entries=deadlineEntries();
   const upcoming=entries.filter(item=>item.date>=today()).slice(0,10);
   const review=entries.filter(item=>item.date<today()).slice(-6);
-  return heading('Academic pipeline','Track submissions, funding applications, and the decisions you’re waiting for.',button('Add to pipeline','new','pipeline','primary','plus'))+
+  return heading(quodText("Academic pipeline"),'Track submissions, funding applications, and the decisions you’re waiting for.',button(quodText("Add to pipeline"),'new','pipeline','primary','plus'))+
     filters(['Publications & conferences','Grants & fellowships'],pipelineFilter,'pipeline-filter')+
     '<div class="columns" aria-label="Pipeline board">'+stages.map(stage=>{
       const cards=items.filter(item=>item.status===stage);
@@ -484,23 +484,23 @@ function pipelineView() {
         '<select data-move="'+e(item.id)+'" aria-label="Move '+e(item.title)+'">'+options(stages,stage)+'</select></article>'
       ).join('')+'</section>';
     }).join('')+'</div>'+
-    '<div class="grid section-gap">'+panel('Upcoming dates',upcoming.length?upcoming.map(x=>'<div class="rail-item"><time datetime="'+e(x.date)+'">'+e(displayDate(x.date))+'</time><div><h4>'+e(x.title)+'</h4>'+txt(x.item.title)+'</div></div>').join(''):empty('Dated deadlines and prep steps show up here.'),{action:button('Calendar reminders','calendar-export','','secondary','calendar')})+
-    '<div class="stack">'+(review.length?panel('Dates to review',review.map(x=>listRow(x.title,txt(x.item.title+' · '+displayDate(x.date)),x.key==='deadline'?edit('pipeline',x.item):button('Checklist','grant-checklist',x.item.id,'ghost'))).join('')):'')+
-    panel('Waiting on',state.pipeline.filter(item=>item.waiting&&!['Published','Closed','Awarded'].includes(item.status)).map(item=>listRow(item.title,txt(item.waiting),edit('pipeline',item))).join('')||empty('Add a dependency to any pipeline item.'))+'</div></div>';
+    '<div class="grid section-gap">'+panel(quodText("Upcoming dates"),upcoming.length?upcoming.map(x=>'<div class="rail-item"><time datetime="'+e(x.date)+'">'+e(displayDate(x.date))+'</time><div><h4>'+e(x.title)+'</h4>'+txt(x.item.title)+'</div></div>').join(''):empty('Dated deadlines and prep steps show up here.'),{action:button(quodText("Calendar reminders"),'calendar-export','','secondary','calendar')})+
+    '<div class="stack">'+(review.length?panel(quodText("Dates to review"),review.map(x=>listRow(x.title,txt(x.item.title+' · '+displayDate(x.date)),x.key==='deadline'?edit('pipeline',x.item):button(quodText("Checklist"),'grant-checklist',x.item.id,'ghost'))).join('')):'')+
+    panel(quodText("Waiting on"),state.pipeline.filter(item=>item.waiting&&!['Published','Closed','Awarded'].includes(item.status)).map(item=>listRow(item.title,txt(item.waiting),edit('pipeline',item))).join('')||empty('Add a dependency to any pipeline item.'))+'</div></div>';
 }
 function advisorView() {
   const ordered=[...state.meetings].sort(dateOrder);
   function section(meetings) {
     return meetings.map(m=>listRow(m.title,txt([displayDate(m.date,{month:'short',day:'numeric',year:'numeric'}),m.attendees].filter(Boolean).join(' · '))+
-      (m.questions?'<p class="format small"><strong>Questions</strong><br>'+e(m.questions)+'</p>':'')+
-      (m.materials?'<p class="format small"><strong>Materials</strong><br>'+e(m.materials)+'</p>':'')+
-      (m.notes?'<p class="format small"><strong>Notes</strong><br>'+e(m.notes)+'</p>':'')+
-      (m.notes?button('Convert notes to tasks','extract',m.id,'ghost','plus'):''),edit('meetings',m))).join('');
+      (m.questions?'<p class="format small"><strong>'+e(quodText("Questions"))+'</strong><br>'+e(m.questions)+'</p>':'')+
+      (m.materials?'<p class="format small"><strong>'+e(quodText("Materials"))+'</strong><br>'+e(m.materials)+'</p>':'')+
+      (m.notes?'<p class="format small"><strong>'+e(quodText("Notes"))+'</strong><br>'+e(m.notes)+'</p>':'')+
+      (m.notes?button(quodText("Convert notes to tasks"),'extract',m.id,'ghost','plus'):''),edit('meetings',m))).join('');
   }
-  return heading('Advisor meetings','Keep questions, materials, decisions, and follow-ups in one place.',button('Plan meeting','new','meetings','primary','plus'))+
-    '<div class="grid">'+panel('Upcoming meetings',section(ordered.filter(m=>!m.date||m.date>=today()))||empty('Plan a meeting or start a running list of questions.'))+
-    '<div class="stack">'+panel('Weekly update',txt('Prepare a draft with completed tasks, writing, reading, and questions. Review and copy it when you’re ready.','muted')+button('Prepare digest','digest','','secondary','journal'),{className:'subtle'})+
-    panel('Past meetings',section(ordered.filter(m=>m.date&&m.date<today()).reverse())||empty('Meeting records will appear here.'))+'</div></div>';
+  return heading(quodText("Advisor meetings"),'Keep questions, materials, decisions, and follow-ups in one place.',button(quodText("Plan meeting"),'new','meetings','primary','plus'))+
+    '<div class="grid">'+panel(quodText("Upcoming meetings"),section(ordered.filter(m=>!m.date||m.date>=today()))||empty('Plan a meeting or start a running list of questions.'))+
+    '<div class="stack">'+panel(quodText("Weekly update"),txt('Prepare a draft with completed tasks, writing, reading, and questions. Review and copy it when you’re ready.','muted')+button(quodText("Prepare digest"),'digest','','secondary','journal'),{className:'subtle'})+
+    panel(quodText("Past meetings"),section(ordered.filter(m=>m.date&&m.date<today()).reverse())||empty('Meeting records will appear here.'))+'</div></div>';
 }
 function stats(items) {
   const blocks=items.filter(x=>x.kind==='Focus'&&x.blockCompleted).length;
@@ -510,13 +510,13 @@ function stats(items) {
 }
 function logView() {
   const items=state.logs.filter(x=>logFilter==='All entries'||(logFilter==='CV'&&cvKinds.includes(x.kind))||(logFilter==='Learning & setbacks'&&['Learning','Negative result','Reflection'].includes(x.kind))||(logFilter==='Effort'&&num(x.minutes)>0)).sort(recentOrder);
-  return heading('Progress','Your work, findings and achievements.',button('Add log entry','new','logs','primary','plus'))+
+  return heading(quodText("Progress"),'Your work, findings and achievements.',button(quodText("Add log entry"),'new','logs','primary','plus'))+
     stats(state.logs.filter(item=>thisWeek(item.date)))+
     filters(['All entries','Effort','Learning & setbacks','CV'],logFilter,'log-filter')+
     panel(logFilter==='CV'?'Academic CV':'Progress history',items.map(item=>listRow(item.title,'<div class="task-meta">'+badge(item.kind,item.kind==='Negative result'?'wait':'')+
       '<time class="meta">'+e(displayDate(item.date,{month:'short',day:'numeric',year:'numeric'}))+'</time>'+
-      (item.minutes?'<span class="meta">'+e(minutesLabel(item.minutes))+'</span>':'')+(item.words?'<span class="meta">'+e(item.words)+' words</span>':'')+(item.private?badge('Private','neutral'):'')+
-      '</div>'+txt(item.details,'format small')+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button('Plan next block','resume-project',item.id,'ghost','calendar'):''),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
+      (item.minutes?'<span class="meta">'+e(minutesLabel(item.minutes))+'</span>':'')+(item.words?'<span class="meta">'+e(item.words)+' words</span>':'')+(item.private?badge(quodText("Private"),'neutral'):'')+
+      '</div>'+txt(item.details,'format small')+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button(quodText("Plan next block"),'resume-project',item.id,'ghost','calendar'):''),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button(quodText("Export CV"),'cv-export','','secondary','download'):''});
 }
 function focusView() {
   const words=state.logs.filter(item=>item.kind==='Writing');
@@ -527,13 +527,13 @@ function focusView() {
     const stateLabel=n?n+' words':rest?'Rest':'·';
     return '<div class="day'+(date===today()?' today':'')+(n?' written':rest?' rest':'')+'" title="'+e(displayDate(date)+': '+stateLabel)+'"><strong>'+e(displayDate(date,{weekday:'short'}))+'</strong>'+e(n?n:stateLabel)+'</div>';
   }).join('');
-  if (quiet) return '<div class="focus-view">'+button('Exit quiet view','quiet','','secondary','close')+timerPanel(true)+'</div>';
-  return heading('Focus & writing','Make time for the work and track what you put into it.',button('Log writing','writing','','primary','edit'))+
-    '<div class="flow-toolbar inline wrap-inline">'+button('Deep research','research','','secondary','leaf')+button('Step away','incubation','','secondary','clock')+button('Co-working room','page','room','ghost','people')+'</div><div class="grid"><div class="stack">'+panel('Writing log',
-    '<div class="calendar-strip">'+calendar+'</div><div class="inline wrap-inline">'+button(state.rest.includes(today())?'Remove today’s rest day':'Mark today as rest','rest','','secondary','leaf')+button('Other rest day','rest-date','','ghost')+'</div>'+
-    txt('Rest days'+(state.settings.weekends?' and weekends':'')+' are marked on your calendar.','meta compact'),{action:button('Set goal','page','settings','ghost')})+
-    panel('Drafts',state.drafts.map(d=>listRow(d.title,txt(d.status+(find('milestones',d.milestone)?' · '+find('milestones',d.milestone).title:'')),button('Recall papers','draft-review',d.id,'ghost','book')+edit('drafts',d))).join('')||empty('Add a draft to track its stage.'),{action:button('Add draft','new','drafts','secondary','plus')})+
-    '</div><div class="stack">'+timerPanel()+panel('Recent focus sessions',state.logs.filter(item=>item.kind==='Focus').sort(recentOrder).slice(0,5).map(item=>listRow(item.title,txt(displayDate(item.date)+' · '+minutesLabel(item.minutes)),edit('logs',item))).join('')||empty('Saved sessions show up here.'),{action:button('Log effort','effort','','secondary','plus')})+'</div></div>';
+  if (quiet) return '<div class="focus-view">'+button(quodText("Exit quiet view"),'quiet','','secondary','close')+timerPanel(true)+'</div>';
+  return heading(quodText("Focus & writing"),'Make time for the work and track what you put into it.',button(quodText("Log writing"),'writing','','primary','edit'))+
+    '<div class="flow-toolbar inline wrap-inline">'+button(quodText("Deep research"),'research','','secondary','leaf')+button(quodText("Step away"),'incubation','','secondary','clock')+button(quodText("Co-working room"),'page','room','ghost','people')+'</div><div class="grid"><div class="stack">'+panel(quodText("Writing log"),
+    '<div class="calendar-strip">'+calendar+'</div><div class="inline wrap-inline">'+button(state.rest.includes(today())?'Remove today’s rest day':'Mark today as rest','rest','','secondary','leaf')+button(quodText("Other rest day"),'rest-date','','ghost')+'</div>'+
+    txt('Rest days'+(state.settings.weekends?' and weekends':'')+' are marked on your calendar.','meta compact'),{action:button(quodText("Set goal"),'page','settings','ghost')})+
+    panel(quodText("Drafts"),state.drafts.map(d=>listRow(d.title,txt(d.status+(find('milestones',d.milestone)?' · '+find('milestones',d.milestone).title:'')),button(quodText("Recall papers"),'draft-review',d.id,'ghost','book')+edit('drafts',d))).join('')||empty('Add a draft to track its stage.'),{action:button(quodText("Add draft"),'new','drafts','secondary','plus')})+
+    '</div><div class="stack">'+timerPanel()+panel(quodText("Recent focus sessions"),state.logs.filter(item=>item.kind==='Focus').sort(recentOrder).slice(0,5).map(item=>listRow(item.title,txt(displayDate(item.date)+' · '+minutesLabel(item.minutes)),edit('logs',item))).join('')||empty('Saved sessions show up here.'),{action:button(quodText("Log effort"),'effort','','secondary','plus')})+'</div></div>';
 }
 
 const evidence=[
@@ -545,34 +545,34 @@ const evidence=[
   {label:'Self-compassion & support',title:'Talk to yourself as you would to a colleague',finding:'In a doctoral-student study, a multiweek workshop group reported more support-seeking and lower work pressure at post-test than the waitlist. The estimate for change in pressure was uncertain.',design:'An optional private reflection asks what you would say to a colleague and who could help you clarify the next step.',author:'Solms et al. (2025)',url:'https://link.springer.com/article/10.1007/s10734-024-01257-3'}
 ];
 function wellbeingView() {
-  return heading('Wellbeing','Make room for rest, perspective, and support.')+
-    '<div class="grid grid-even">'+panel('A moment to reset',txt('What would you say to a colleague in this situation? What could be made clearer or lighter?','muted')+'<div class="inline wrap-inline compact">'+button('Reflect privately','reflect','','secondary','leaf')+button('Close the day','shutdown','','secondary','moon')+'</div>',{className:'subtle'})+
-    panel('Reach out for support',txt('If workload, supervision, or stress keeps wearing you down, consider a trusted colleague, graduate program contact, ombudsperson, or campus counselling service.','muted')+'<div class="compact">'+button('Prepare a conversation','new','meetings','secondary','people')+'</div>',{className:'warm'})+'</div>'+
-    '<div class="section-gap"><h2>Research behind Quod</h2><p class="muted compact">These studies informed the design. Quod’s effects on wellbeing and productivity have yet to be evaluated.</p>'+
-    (staticPilotHost?'<p class="compact"><a class="btn secondary" href="./research.html">Browse the full research library</a></p>':'')+'</div>'+
+  return heading(quodText("Wellbeing"),'Make room for rest, perspective, and support.')+
+    '<div class="grid grid-even">'+panel(quodText("A moment to reset"),txt('What would you say to a colleague in this situation? What could be made clearer or lighter?','muted')+'<div class="inline wrap-inline compact">'+button(quodText("Reflect privately"),'reflect','','secondary','leaf')+button(quodText("Close the day"),'shutdown','','secondary','moon')+'</div>',{className:'subtle'})+
+    panel(quodText("Reach out for support"),txt('If workload, supervision, or stress keeps wearing you down, consider a trusted colleague, graduate program contact, ombudsperson, or campus counselling service.','muted')+'<div class="compact">'+button(quodText("Prepare a conversation"),'new','meetings','secondary','people')+'</div>',{className:'warm'})+'</div>'+
+    '<div class="section-gap"><h2>'+e(quodText("Research behind Quod"))+'</h2><p class="muted compact">These studies informed the design. Quod’s effects on wellbeing and productivity have yet to be evaluated.</p>'+
+    (staticPilotHost?'<p class="compact"><a class="btn secondary" href="./research.html">'+e(quodText("Browse the full research library"))+'</a></p>':'')+'</div>'+
     '<div class="grid grid-even section-gap">'+[...goalEvidence,...evidence,...workflowEvidence].map(x=>'<article class="panel source-card"><span class="eyebrow muted">'+e(x.label)+'</span><h3>'+e(x.title)+'</h3><p class="small">'+e(x.finding)+'</p><p class="small muted">'+e(x.design)+'</p><div class="inline wrap-inline">'+external(x.author,x.url)+(x.second?external(...x.second):'')+'</div></article>').join('')+'</div>';
 }
 function settingsView() {
-  return heading('Settings & export','Adjust your defaults and take a copy of your workspace with you.')+
-    '<div class="grid grid-even">'+preferencesPanel()+panel('Workspace preferences','<form class="form-grid" data-form="settings">'+
-    field('Your name','name',state.settings.name,{placeholder:'Optional',maxLength:80})+
-    '<div class="form-pair">'+field('Weekly word goal','goal',state.settings.goal,{type:'number',min:0,max:1000000})+field('Daily shutdown time','shutdown',state.settings.shutdown,{type:'time',required:true})+'</div>'+
+  return heading(quodText("Settings & export"),'Adjust your defaults and take a copy of your workspace with you.')+
+    '<div class="grid grid-even">'+preferencesPanel()+panel(quodText("Workspace preferences"),'<form class="form-grid" data-form="settings">'+
+    field(quodText("Your name"),'name',state.settings.name,{placeholder:'Optional',maxLength:80})+
+    '<div class="form-pair">'+field(quodText("Weekly word goal"),'goal',state.settings.goal,{type:'number',min:0,max:1000000})+field(quodText("Daily shutdown time"),'shutdown',state.settings.shutdown,{type:'time',required:true})+'</div>'+
     tick('weekends','Treat weekends as rest days for writing and work hours',state.settings.weekends)+
     tick('captureShortcut','Enable C as a keyboard shortcut to add a task',state.settings.captureShortcut!==false)+
     '<div class="section-rule"></div>'+tick('shield','Enable the off-hours shield',state.settings.shield)+
-    pair(field('Work resumes at','resume',state.settings.resume,{type:'time',required:true}),tick('shieldWeekends','Keep the shield on during weekends',state.settings.shieldWeekends))+
-    '<div>'+button('Save preferences','submit','','primary')+'</div></form>')+
-    panel('Research work hours',button('Work hours settings','work-hours','','secondary'))+
-    panel('Back up & export',txt(window.quodAccount&&!window.quodAccount.guest?'Your account syncs across devices. Download a JSON backup for an independent copy.':'Workspace data stays in this browser. Use a JSON backup to move it to another device, copy, or browser.','muted')+
-    '<div class="inline wrap-inline section-gap">'+button('JSON backup','backup','','primary','download')+button('Recover workspace','recover-workspace','','secondary')+button('Restore backup','restore','','secondary')+button('Markdown','markdown-export','','secondary')+
-    button('CSV','csv-export','','secondary')+button('BibTeX','bib-export','','secondary')+button('Calendar','calendar-export','','secondary')+button('Academic CV','cv-export','','secondary')+'</div>')+
-    panel('Workspace setup',txt('The example opens separately from this workspace.','muted')+'<div class="inline wrap-inline section-gap">'+button('Start blank','reset','blank','secondary')+
-      (exampleWorkspace?'<a class="btn secondary" href="?">Open my workspace</a>':'<a class="btn secondary" href="?demo=1">Open example workspace</a>')+'</div>')+
-    panel('One-week thesis pilot',txt('Try the workflow on a chapter with planned research, a draft, and a supervisor check-in.','muted')+
+    pair(field(quodText("Work resumes at"),'resume',state.settings.resume,{type:'time',required:true}),tick('shieldWeekends','Keep the shield on during weekends',state.settings.shieldWeekends))+
+    '<div>'+button(quodText("Save preferences"),'submit','','primary')+'</div></form>')+
+    panel(quodText("Research work hours"),button(quodText("Work hours settings"),'work-hours','','secondary'))+
+    panel(quodText("Back up & export"),txt(window.quodAccount&&!window.quodAccount.guest?'Your account syncs across devices. Download a JSON backup for an independent copy.':'Workspace data stays in this browser. Use a JSON backup to move it to another device, copy, or browser.','muted')+
+    '<div class="inline wrap-inline section-gap">'+button(quodText("JSON backup"),'backup','','primary','download')+button(quodText("Recover workspace"),'recover-workspace','','secondary')+button(quodText("Restore backup"),'restore','','secondary')+button('Markdown','markdown-export','','secondary')+
+    button('CSV','csv-export','','secondary')+button('BibTeX','bib-export','','secondary')+button(quodText("Calendar"),'calendar-export','','secondary')+button(quodText("Academic CV"),'cv-export','','secondary')+'</div>')+
+    panel(quodText("Workspace setup"),txt('The example opens separately from this workspace.','muted')+'<div class="inline wrap-inline section-gap">'+button(quodText("Start blank"),'reset','blank','secondary')+
+      (exampleWorkspace?'<a class="btn secondary" href="?">'+e(quodText("Open my workspace"))+'</a>':'<a class="btn secondary" href="?demo=1">'+e(quodText("Open example workspace"))+'</a>')+'</div>')+
+    panel(quodText("One-week thesis pilot"),txt('Try the workflow on a chapter with planned research, a draft, and a supervisor check-in.','muted')+
     '<div class="inline wrap-inline compact">'+button(state.support.pilot?'Open pilot week':'Add a pilot week','pilot-setup','','secondary','map')+pilotFeedbackLink()+'</div>')+
-    panel('Off-hours & quick capture',txt('Keep ideas in the capture inbox during off-hours. Set a schedule in Workspace preferences.','muted')+
-    '<div class="compact">'+button('Switch off now','shield-now','','secondary','moon')+'</div>')+panel('Offline & connections',txt('The downloaded HTML works offline. The web version is available offline after it loads and caches its files. Zotero sync and source links need a connection.','muted')+
-    '<div class="compact">'+button('Zotero sync','zotero','','secondary','link')+'</div>')+'</div>';
+    panel(quodText("Off-hours & quick capture"),txt('Keep ideas in the capture inbox during off-hours. Set a schedule in Workspace preferences.','muted')+
+    '<div class="compact">'+button(quodText("Switch off now"),'shield-now','','secondary','moon')+'</div>')+panel(quodText("Offline & connections"),txt('The downloaded HTML works offline. The web version is available offline after it loads and caches its files. Zotero sync and source links need a connection.','muted')+
+    '<div class="compact">'+button(quodText("Zotero sync"),'zotero','','secondary','link')+'</div>')+'</div>';
 }
 const views={today:dash,calendar:calendarView,tasks:tasksView,projects:projectsHomeView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
 // Preserve the keyboard's position when a save replaces the workspace DOM.
@@ -635,14 +635,14 @@ function renderWorkspace() {
   document.body.classList.toggle('restricted-mode',viewMode!=='normal');
   document.title=quodText(viewMode==='shield'?'Off the clock':viewMode==='incubation'?'Stepping away':viewMode==='research'?'Deep research':pageNames[active])+' · Quod';
   if(checkingRecovery){
-    workspace.innerHTML='<main id="main" class="main" tabindex="-1"><p role="status">Checking this browser for saved work…</p></main>';
+    workspace.innerHTML='<main id="main" class="main" tabindex="-1"><p role="status">'+e(quodText("Checking this browser for saved work…"))+'</p></main>';
     return;
   }
   if(loadError||recoveryAvailable){
-    workspace.innerHTML='<main id="main" class="main" tabindex="-1">'+heading('Recover your workspace',loadError?storageIssue:'A saved copy is available in this browser.')+
-      panel('Recovery options',txt('Check for a saved copy in this browser, download the original data if available, or restore a JSON backup.','muted')+
-        '<div class="inline wrap-inline compact">'+button('Recover workspace','recover-workspace','','primary')+button('Restore JSON backup','restore','','secondary')+
-        button('Start blank','reset','blank','ghost')+'</div>')+'</main>';
+    workspace.innerHTML='<main id="main" class="main" tabindex="-1">'+heading(quodText("Recover your workspace"),loadError?storageIssue:'A saved copy is available in this browser.')+
+      panel(quodText("Recovery options"),txt('Check for a saved copy in this browser, download the original data if available, or restore a JSON backup.','muted')+
+        '<div class="inline wrap-inline compact">'+button(quodText("Recover workspace"),'recover-workspace','','primary')+button(quodText("Restore JSON backup"),'restore','','secondary')+
+        button(quodText("Start blank"),'reset','blank','ghost')+'</div>')+'</main>';
     return;
   }
   if(viewMode!=='normal'){
@@ -650,11 +650,11 @@ function renderWorkspace() {
     return;
   }
   workspace.innerHTML='<div class="shell">'+nav()+'<div class="body">'+header()+
-    (menuOpen?'<button class="side-scrim mobile-only" type="button" data-action="menu" aria-label="Close menu" tabindex="-1"></button>':'')+
-    '<main id="main" class="main" tabindex="-1">'+(!stored?'<div class="callout warning storage-warning">'+e(storageIssue)+'<div class="inline wrap-inline compact">'+button('Download backup','backup','','secondary','download')+(storageRaw!==null?button('Load saved workspace','reload-storage','','secondary'):'')+'</div></div>':'')+
-    (exampleWorkspace?'<div class="callout">Example workspace <a class="inline-link" href="?">Open my workspace</a></div>':'')+
+    (menuOpen?'<button class="side-scrim mobile-only" type="button" data-action="menu" aria-label="'+e(quodText("Close menu"))+'" tabindex="-1"></button>':'')+
+    '<main id="main" class="main" tabindex="-1">'+(!stored?'<div class="callout warning storage-warning">'+e(storageIssue)+'<div class="inline wrap-inline compact">'+button(quodText("Download backup"),'backup','','secondary','download')+(storageRaw!==null?button(quodText("Load saved workspace"),'reload-storage','','secondary'):'')+'</div></div>':'')+
+    (exampleWorkspace?'<div class="callout">Example workspace <a class="inline-link" href="?">'+e(quodText("Open my workspace"))+'</a></div>':'')+
     (starterOnly?'<div class="callout">This browser had only the starter example. If you expected your work, check recovery.'+
-      '<div class="compact">'+button('Recover workspace','recover-workspace','','secondary')+'</div></div>':'')+contextNavigation()+views[active]()+'</main></div></div>';
+      '<div class="compact">'+button(quodText("Recover workspace"),'recover-workspace','','secondary')+'</div></div>':'')+contextNavigation()+views[active]()+'</main></div></div>';
 }
 function go(page) {
   if (!views[page]||shieldOn()||(researchLock&&page!=='focus')) return;
@@ -675,8 +675,8 @@ function field(label,name,value='',opts={}) {
   if(type!=='number'||!['minutes','actualMinutes','returnMinutes','preset','breakPreset','research'].includes(name)) return control;
   return '<div class="minute-field">'+control+
     '<div class="minute-buttons" role="group" aria-label="'+e(label+' adjustments')+'">'+
-    '<button type="button" class="btn secondary" data-minute-delta="-10" aria-label="Subtract 10 minutes">−10</button>'+
-    '<button type="button" class="btn secondary" data-minute-delta="10" aria-label="Add 10 minutes">+10</button></div></div>';
+    '<button type="button" class="btn secondary" data-minute-delta="-10" aria-label="'+e(quodText("Subtract 10 minutes"))+'">−10</button>'+
+    '<button type="button" class="btn secondary" data-minute-delta="10" aria-label="'+e(quodText("Add 10 minutes"))+'">+10</button></div></div>';
 }
 function area(label,name,value='',placeholder='',required=false,rows=3) {
   return '<label class="field">'+e(quodText(label))+'<textarea name="'+name+'" rows="'+rows+'" maxlength="20000"'+attr('placeholder',quodText(placeholder))+(required?' required':'')+'>'+e(value)+'</textarea></label>';
@@ -692,13 +692,13 @@ const tick = (name,label,on=false) => '<label class="tick"><input type="checkbox
 const pair = (a,b) => '<div class="form-pair">'+a+b+'</div>';
 const refs = collection => [['','None'],...state[collection].map(x=>[x.id,x.title])];
 const submit = label => '<button class="btn primary" type="submit">'+e(quodText(label))+'</button>';
-const cancel = () => button('Cancel','close','','secondary');
+const cancel = () => button(quodText("Cancel"),'close','','secondary');
 const form = (name,fields,label='Save',extra='',key='') => '<form class="form-grid" data-form="'+name+'"'+attr('data-key',key)+'>'+fields+
   '<p class="error-text" data-error role="alert" hidden></p><div class="form-actions">'+extra+cancel()+submit(label)+'</div></form>';
 function dialog(title,body,{locked=false}={}) {
   dialogSession+=1;
   modal.toggleAttribute('data-locked',locked);
-  modal.innerHTML='<div class="dialog-head"><h2 id="modal-title" tabindex="-1">'+e(title)+'</h2>'+(locked?'':iconButton('Close','close','close'))+'</div><div class="dialog-body">'+body+'</div>';
+  modal.innerHTML='<div class="dialog-head"><h2 id="modal-title" tabindex="-1">'+e(title)+'</h2>'+(locked?'':iconButton(quodText("Close"),'close','close'))+'</div><div class="dialog-body">'+body+'</div>';
   if(!modal.open) modal.showModal();
   const first=selector=>[...modal.querySelectorAll(selector)].find(availableControl);
   const target=first('input:not([type=checkbox]):not([type=hidden]),textarea,select')||first('.dialog-body button')||first('button')||$('#modal-title',modal);
@@ -728,58 +728,58 @@ function editDialog(collection,key='',preset={},isDraft=false) {
   const [label,headingLabel]=fieldNames[collection];
   let fields=field(collection==='tasks'?'Concrete action':collection==='projectSections'?'Section name':'Title','title',item.title,{required:true,
     placeholder:collection==='tasks'?'Chapter 2 · three claims to outline':collection==='projectSections'?'Part I · Foundations':''});
-  if(collection==='tasks') fields+='<details class="details-options"><summary>Timing, project and details</summary><div class="form-grid">'+
-    pair(select('Role','role',researchLock?['Research']:roles,item.role||'Research'),field('Estimated minutes','minutes',item.minutes??25,{type:'number',min:1,max:720}))+
-    (state.projects.length?select('Project','project',[['','Use the milestone’s project, if any'],...refs('projects').slice(1)],item.project):'')+
+  if(collection==='tasks') fields+='<details class="details-options"><summary>'+e(quodText("Timing, project and details"))+'</summary><div class="form-grid">'+
+    pair(select(quodText("Role"),'role',researchLock?['Research']:roles,item.role||'Research'),field(quodText("Estimated minutes"),'minutes',item.minutes??25,{type:'number',min:1,max:720}))+
+    (state.projects.length?select(quodText("Project"),'project',[['','Use the milestone’s project, if any'],...refs('projects').slice(1)],item.project):'')+
     taskSectionField(item)+
     taskPlanningFields(item)+
-    '<details class="details-options"'+(item.date||item.status==='Waiting'||item.repeat&&item.repeat!=='None'?' open':'')+'><summary>Due dates, links and other details</summary><div class="form-grid">'+
-    pair(select('Status','status',taskStages,item.status||'Next'),field('Due or follow-up date','date',item.date,{type:'date'}))+
-    pair(select('Roadmap milestone','milestone',refs('milestones'),item.milestone),select('Repeat after completion','repeat',['None','Daily','Weekly','Monthly'],item.repeat||'None'))+
-    pair(field('Waiting on','waiting',item.waiting,{placeholder:'Person, feedback, or decision'}),select('CV entry on completion','cvType',[['','None'],...cvKinds],item.cvType))+
-    area('Next action or notes','details',item.details,'Open the draft and outline three claims')+'</div></details>'+
+    '<details class="details-options"'+(item.date||item.status==='Waiting'||item.repeat&&item.repeat!=='None'?' open':'')+'><summary>'+e(quodText("Due dates, links and other details"))+'</summary><div class="form-grid">'+
+    pair(select(quodText("Status"),'status',taskStages,item.status||'Next'),field(quodText("Due or follow-up date"),'date',item.date,{type:'date'}))+
+    pair(select(quodText("Roadmap milestone"),'milestone',refs('milestones'),item.milestone),select(quodText("Repeat after completion"),'repeat',['None','Daily','Weekly','Monthly'],item.repeat||'None'))+
+    pair(field(quodText("Waiting on"),'waiting',item.waiting,{placeholder:'Person, feedback, or decision'}),select(quodText("CV entry on completion"),'cvType',[['','None'],...cvKinds],item.cvType))+
+    area(quodText("Next action or notes"),'details',item.details,'Open the draft and outline three claims')+'</div></details>'+
     (preset.fromCapture?'<input type="hidden" name="fromCapture" value="'+e(preset.fromCapture)+'">':'')+'</div></details>';
-  if(collection==='projects') fields+=select('Status','status',milestoneStages,item.status||'Planned')+
+  if(collection==='projects') fields+=select(quodText("Status"),'status',milestoneStages,item.status||'Planned')+
     select(quodText('Project colour'),'color',quodChoices(QuodPreferences.colors),QuodPreferences.safeColor(item.color))+
-    area('What do you want this project to produce?','outcome',item.outcome,'A preprint, a chapter draft, or a validated method');
+    area(quodText("What do you want this project to produce?"),'outcome',item.outcome,'A preprint, a chapter draft, or a validated method');
   if(collection==='projectSections') fields+='<input type="hidden" name="project" value="'+e(item.project)+'">';
   if(collection==='milestones') fields+=
-    pair(field('Target date','date',item.date,{type:'date'}),select('Status','status',milestoneStages,item.status||'Planned'))+
-    (state.projects.length?select('Project','project',refs('projects'),item.project):'')+
-    select('Type','kind',['Milestone','Chapter'],item.kind||'Milestone')+
-    field('Research question','question',item.question,{placeholder:'What are we trying to understand?',maxLength:300})+
-    area('Why does this matter?','purpose',item.purpose,milestonePurposePrompt(item.project))+
-    area('What counts as done?','details',item.details,'List the criteria, approvals, or deliverables.');
+    pair(field(quodText("Target date"),'date',item.date,{type:'date'}),select(quodText("Status"),'status',milestoneStages,item.status||'Planned'))+
+    (state.projects.length?select(quodText("Project"),'project',refs('projects'),item.project):'')+
+    select(quodText("Type"),'kind',['Milestone','Chapter'],item.kind||'Milestone')+
+    field(quodText("Research question"),'question',item.question,{placeholder:'What are we trying to understand?',maxLength:300})+
+    area(quodText("Why does this matter?"),'purpose',item.purpose,milestonePurposePrompt(item.project))+
+    area(quodText("What counts as done?"),'details',item.details,'List the criteria, approvals, or deliverables.');
   if(collection==='reading') fields+=
-    field('Authors','authors',item.authors,{placeholder:'Separate authors with “and”',maxLength:500})+
-    pair(field('Year','year',item.year,{maxLength:20}),select('Triage stage','stage',readStages,item.stage||'To skim'))+
+    field(quodText("Authors"),'authors',item.authors,{placeholder:'Separate authors with “and”',maxLength:500})+
+    pair(field(quodText("Year"),'year',item.year,{maxLength:20}),select(quodText("Triage stage"),'stage',readStages,item.stage||'To skim'))+
     field('DOI','doi',item.doi,{placeholder:'10.…',maxLength:250})+field('URL','url',item.url,{type:'url',maxLength:1000});
   if(collection==='notes') fields+=
-    area('Note','body',item.body,'Claim, citation, limitation, or idea',true)+pair(select('Source paper','paper',refs('reading'),item.paper),select('Chapter or milestone','milestone',refs('milestones'),item.milestone))+
-    field('Research question','question',item.question,{maxLength:300});
+    area(quodText("Note"),'body',item.body,'Claim, citation, limitation, or idea',true)+pair(select(quodText("Source paper"),'paper',refs('reading'),item.paper),select(quodText("Chapter or milestone"),'milestone',refs('milestones'),item.milestone))+
+    field(quodText("Research question"),'question',item.question,{maxLength:300});
   if(collection==='pipeline') fields+=
-    pair(select('Type','kind',['Publication','Conference','Grant','Fellowship'],item.kind||(pipelineFilter==='Grants & fellowships'?'Grant':'Publication')),
-    select('Stage','status',isGrant(item)||(!item.kind&&pipelineFilter==='Grants & fellowships')?grantStages:paperStages,item.status))+
-    pair(field('Deadline or follow-up','date',item.date,{type:'date'}),field('Waiting on','waiting',item.waiting,{placeholder:'Reviewers, advisor, or decision'}))+
-    area('Notes','details',item.details)+
+    pair(select(quodText("Type"),'kind',['Publication','Conference','Grant','Fellowship'],item.kind||(pipelineFilter==='Grants & fellowships'?'Grant':'Publication')),
+    select(quodText("Stage"),'status',isGrant(item)||(!item.kind&&pipelineFilter==='Grants & fellowships')?grantStages:paperStages,item.status))+
+    pair(field(quodText("Deadline or follow-up"),'date',item.date,{type:'date'}),field(quodText("Waiting on"),'waiting',item.waiting,{placeholder:'Reviewers, advisor, or decision'}))+
+    area(quodText("Notes"),'details',item.details)+
     '<div data-grant-fields'+(isGrant(item)||(!item.kind&&pipelineFilter==='Grants & fellowships')?'':' hidden')+'>'+area('Prep steps · days before deadline | action','prep',item.prep??prepDefault)+'</div>';
   if(collection==='meetings') fields+=
-    pair(field('Date','date',item.date,{type:'date'}),field('Attendees','attendees',item.attendees))+
-    pair(field('Start time (optional)','startTime',item.startTime,{type:'time'}),field('Meeting minutes','minutes',item.minutes??30,{type:'number',min:1,max:720}))+
-    area('Questions','questions',item.questions,'What should I prioritize? What counts as done?')+
-    area('Materials and links','materials',item.materials,'Figures, drafts, or papers to bring')+
-    area('Notes and next actions','notes',item.notes,'Use one line per action to convert it to a task.');
+    pair(field(quodText("Date"),'date',item.date,{type:'date'}),field(quodText("Attendees"),'attendees',item.attendees))+
+    pair(field(quodText("Start time (optional)"),'startTime',item.startTime,{type:'time'}),field(quodText("Meeting minutes"),'minutes',item.minutes??30,{type:'number',min:1,max:720}))+
+    area(quodText("Questions"),'questions',item.questions,'What should I prioritize? What counts as done?')+
+    area(quodText("Materials and links"),'materials',item.materials,'Figures, drafts, or papers to bring')+
+    area(quodText("Notes and next actions"),'notes',item.notes,'Use one line per action to convert it to a task.');
   if(collection==='logs') fields+=
-    pair(select('Entry type','kind',logKinds,item.kind||'Effort'),field('Date','date',item.date||today(),{type:'date',required:true}))+
-    pair(field('Minutes of effort','minutes',item.minutes,{type:'number',min:0,max:1440}),field('Words written','words',item.words,{type:'number',min:0,max:1000000}))+
-    pair(select('Draft','draft',refs('drafts'),item.draft),select('Task','task',refs('tasks'),item.task))+
-    select('Role for work hours','role',[['','Use linked task or Research'],...roles],item.role)+
+    pair(select(quodText("Entry type"),'kind',logKinds,item.kind||'Effort'),field(quodText("Date"),'date',item.date||today(),{type:'date',required:true}))+
+    pair(field(quodText("Minutes of effort"),'minutes',item.minutes,{type:'number',min:0,max:1440}),field(quodText("Words written"),'words',item.words,{type:'number',min:0,max:1000000}))+
+    pair(select(quodText("Draft"),'draft',refs('drafts'),item.draft),select(quodText("Task"),'task',refs('tasks'),item.task))+
+    select(quodText("Role for work hours"),'role',[['','Use linked task or Research'],...roles],item.role)+
     area('What happened or what did you learn?','details',item.details,'A result, a dead end, or something worth remembering')+
     tick('private','Keep this entry out of weekly digests and CV exports',item.private);
   if(collection==='drafts') fields+=
-    pair(select('Stage','status',draftStages,item.status||'Outline'),select('Roadmap milestone','milestone',refs('milestones'),item.milestone))+
-    area('Notes','details',item.details);
-  const remove=existing?button('Delete','delete',frag(collection,key),'ghost danger'):'';
+    pair(select(quodText("Stage"),'status',draftStages,item.status||'Outline'),select(quodText("Roadmap milestone"),'milestone',refs('milestones'),item.milestone))+
+    area(quodText("Notes"),'details',item.details);
+  const remove=existing?button(quodText("Delete"),'delete',frag(collection,key),'ghost danger'):'';
   const type=taskKind({...item,role:item.role||'Research'});
   const title=collection==='tasks'&&type!=='small'?(existing?'Edit ':'Plan ')+(type==='reading'?'a reading block':'a research block'):(existing?'Edit ':'Add ')+label;
   dialog(quodText(title),form('record',fields,quodText('Save '+label),remove,frag(collection,key)));
@@ -799,14 +799,14 @@ function selectedFocus(taskId, fromPlan=false) {
 }
 function pickFocus(taskId) {
   if(state.focus.status!=='idle') return notify('Finish the current session to change its tag.');
-  dialog('Choose a focus task',form('focus-choice',
-    select('Task','task',[[ '', 'Untagged focus session' ],...currentPlan().filter(focusableTask).map(t=>[t.id,t.title])],taskId),'Set focus'));
+  dialog(quodText("Choose a focus task"),form('focus-choice',
+    select(quodText("Task"),'task',[[ '', 'Untagged focus session' ],...currentPlan().filter(focusableTask).map(t=>[t.id,t.title])],taskId),'Set focus'));
 }
 function timerSettings() {
   const f=state.focus;
-  dialog('Timer settings',form('timer-config',pair(
-    field('Focus minutes','preset',f.preset,{type:'number',min:1,max:180,required:true}),
-    field('Break minutes','breakPreset',f.breakPreset,{type:'number',min:1,max:60,required:true}))+
+  dialog(quodText("Timer settings"),form('timer-config',pair(
+    field(quodText("Focus minutes"),'preset',f.preset,{type:'number',min:1,max:180,required:true}),
+    field(quodText("Break minutes"),'breakPreset',f.breakPreset,{type:'number',min:1,max:60,required:true}))+
     tick('soundEnabled','Play a sound when focus or break time ends',f.soundEnabled)+
     txt('Keep Quod open in an unmuted tab to hear the chime. If you close it, the timer catches up when you return.')+
     txt('Quiet view hides the workspace. The optional Quod Focus Blocker companion can pause access to sites you choose.','meta'),'Save timer settings'));
@@ -957,7 +957,7 @@ function setTaskStatus(t,status,previous,announce=true) {
       t.spawned=next.id;
       state.tasks.push(next);
     }
-    if(announce) notify('Completed and added to your research log.');
+    if(announce) notify(quodText("Completed and added to your research log."));
   }
   if(status!=='Done'&&previous==='Done') {
     state.logs=state.logs.filter(l=>l.id!==t.completion&&l.id!==t.cvEntry);
@@ -987,7 +987,7 @@ function saveRecord(formElement,data) {
   const [collection,key]=split(formElement.dataset.key);
   const current=key?find(collection,key):null;
   if(collection==='tasks') requireActionText(data.title);
-  else if(!hasText(data.title)) throw Error('Enter a title.');
+  else if(!hasText(data.title)) throw Error(quodText("Enter a title."));
   const item={...current,...data,id:key||id(),title:data.title.trim(),updated:Date.now()};
   if(collection==='projects')item.color=QuodPreferences.safeColor(item.color);
   if(collection==='projectSections'){
@@ -1006,7 +1006,7 @@ function saveRecord(formElement,data) {
     item.actualMinutes=num(data.actualMinutes);
     const completedSlot=current?.status==='Done'&&item.status==='Done'&&current.planDate;
     if(completedSlot)Object.assign(item,{planDate:current.planDate,planKind:taskKind(current),role:current.role});
-    if(item.planDate&&item.planDate!==current?.planDate&&!validDay(item.planDate)) throw Error('Choose a valid work date.');
+    if(item.planDate&&item.planDate!==current?.planDate&&!validDay(item.planDate)) throw Error(quodText("Choose a valid work date."));
     if(taskKind(item)!=='small'&&!researchBlock(item)) throw Error('Choose a maintenance task for this role.');
     if(item.planDate&&!completedSlot){
       ensureSlot(item,item.planDate);
@@ -1026,13 +1026,13 @@ function saveRecord(formElement,data) {
   }
   if(collection==='milestones')recordMilestone(item,current);
   if(collection==='reading'){
-    if(item.url&&!safeUrl(item.url)) throw Error('Enter an HTTP or HTTPS link.');
+    if(item.url&&!safeUrl(item.url)) throw Error(quodText("Enter an HTTP or HTTPS link."));
     if(item.stage==='Synthesized'&&current?.stage!=='Synthesized') return recallDialog(item,current?.stage||'',true);
     setReadStage(item,current?.stage);
   }
   if(collection==='pipeline'){
     const statuses=isGrant(item)?grantStages:paperStages;
-    if(!statuses.includes(item.status)) throw Error('Choose a valid stage.');
+    if(!statuses.includes(item.status)) throw Error(quodText("Choose a valid stage."));
     if(isGrant(item)&&item.prep&&!grantPrepValid(item.prep)) throw Error('Each prep step needs “days | action”, such as “42 | Request letters”.');
     if(!isGrant(item)){delete item.prep;delete item.prepDone;}
     else if(Array.isArray(item.prepDone)&&item.date) item.prepDone=item.prepDone.filter(key=>prepEntries(item).some(step=>step.key===key));
@@ -1051,10 +1051,10 @@ function saveRecord(formElement,data) {
   commit(fieldNames[collection][1]+' saved.');
 }
 function openDecompose(milestone='') {
-  dialog('Break down a goal',form('decompose',field('Larger goal','goal',find('milestones',milestone)?.title,{required:true,placeholder:'Write Chapter 2 literature review'})+
-    pair(select('Roadmap milestone','milestone',refs('milestones'),milestone),select('Role','role',roles,'Research'))+
-    area('One next action per line','steps','','Open the outline and list three claims\nSummarize the first paper in two sentences',true)+
-    pair(field('Minutes for each step','minutes',45,{type:'number',min:1,max:180,required:true}),field('First step work date','date','',{type:'date'}))+
+  dialog(quodText("Break down a goal"),form('decompose',field(quodText("Larger goal"),'goal',find('milestones',milestone)?.title,{required:true,placeholder:'Write Chapter 2 literature review'})+
+    pair(select(quodText("Roadmap milestone"),'milestone',refs('milestones'),milestone),select(quodText("Role"),'role',roles,'Research'))+
+    area(quodText("One next action per line"),'steps','','Open the outline and list three claims\nSummarize the first paper in two sentences',true)+
+    pair(field(quodText("Minutes for each step"),'minutes',45,{type:'number',min:1,max:180,required:true}),field('First step work date','date','',{type:'date'}))+
     tick('today','Put the first step in today’s plan',false)+
     select('Block type for the first step','planKind',dayKinds,'deep')+
     goalFields({},{title:'Goal setup when planning a research block'}),'Save actions to Horizon'));
@@ -1071,16 +1071,16 @@ function shutdownDialog() {
     .map(l=>find('tasks',l.returnTask)).find(t=>t?.status==='Next'&&!t.archivedAt);
   const savedReturn=find('tasks',last?.returnTask);
   const candidate=savedReturn?.status==='Next'&&!savedReturn.archivedAt?savedReturn:previousReturn;
-  dialog('Close the day',form('shutdown',txt('Leave yourself an easy place to begin when you return.','muted')+
+  dialog(quodText("Close the day"),form('shutdown',txt('Leave yourself an easy place to begin when you return.','muted')+
     area('What moved or what did you learn?','progress',last?.progress,'Even a path you ruled out counts.')+
     (candidate?txt('Your parked return plan is ready to reuse.','meta'):'')+returnOptions(candidate,candidate?.id||'')+
     field('What’s the next small step?','next',candidate?.title||last?.next,{placeholder:'Open the introduction and mark the paragraph to revise',required:true})+
-    pair(field('Return date','date',candidate?.planDate>=today()?candidate.planDate:suggestedReturnDay(),{type:'date',required:true}),field('Return time','time',candidate?.startTime||suggestedReturnTime(),{type:'time',required:true}))+
+    pair(field(quodText("Return date"),'date',candidate?.planDate>=today()?candidate.planDate:suggestedReturnDay(),{type:'date',required:true}),field(quodText("Return time"),'time',candidate?.startTime||suggestedReturnTime(),{type:'time',required:true}))+
     field('Where or how will you return?','cue',candidate?.returnCue||last?.cue,{placeholder:'At my desk with the notebook open'})+
     parkedGoalFields(candidate,null)+tick('switchOff','Switch to quick capture for the rest of the day',false),last?'Save shutdown':'Finish for today'));
 }
 function reflectionDialog() {
-  dialog('Reflect privately',form('reflection',txt('Take a moment if it would help. You can leave either prompt blank.','muted')+
+  dialog(quodText("Reflect privately"),form('reflection',txt('Take a moment if it would help. You can leave either prompt blank.','muted')+
     area('What would you say to a colleague here?','perspective','','Name one thing they’ve learned or already tried.')+
     area('Who could help clarify the next step?','support','','A peer, advisor, or someone in your program.'),'Save reflection'));
 }
@@ -1103,7 +1103,7 @@ function digest(period='') {
     ...(pending.length?['','Waiting on',...pending.map(t=>'- '+t.title+(t.waiting?' · '+t.waiting:''))]:[]),
     ...(meeting?.questions?['','Questions for our next meeting',meeting.questions]:[]),'','Best,',state.settings.name].join('\n');
   dialog('Weekly progress digest','<div class="form-grid">'+txt('Review this draft before sharing. Edit the text or copy it into an email.','muted')+
-    '<div class="inline wrap-inline">'+button('This week','digest','','secondary')+button('Last week','digest','last-week','secondary')+'</div>'+area('Draft update','digest-copy',content,'',false,14)+'<div class="form-actions">'+cancel()+button('Copy update','copy-digest','','primary','check')+'</div></div>');
+    '<div class="inline wrap-inline">'+button(quodText("This week"),'digest','','secondary')+button(quodText("Last week"),'digest','last-week','secondary')+'</div>'+area(quodText("Draft update"),'digest-copy',content,'',false,14)+'<div class="form-actions">'+cancel()+button(quodText("Copy update"),'copy-digest','','primary','check')+'</div></div>');
 }
 function actionLines(notes) {
   return notes.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s*)?/,'').trim()).filter(Boolean);
@@ -1112,7 +1112,7 @@ function extractDialog(key) {
   const m=find('meetings',key);
   const lines=[...new Set(actionLines(m.notes))].filter(line=>!arr(m.extracted).includes(line));
   if(!lines.length) return notify('All note lines have already been converted into tasks.');
-  dialog('Convert meeting notes',form('extract',txt('Select the lines to turn into tasks. You can edit them afterward.','muted')+
+  dialog(quodText("Convert meeting notes"),form('extract',txt('Select the lines to turn into tasks. You can edit them afterward.','muted')+
     lines.map((line,i)=>tick('line-'+i,line,false)).join(''),'Create tasks','',key));
 }
 
@@ -1306,7 +1306,7 @@ function fileDialog(kind) {
 }
 function zoteroDialog() {
   const local=state.reading.filter(r=>!r.zotero).length;
-  dialog('Zotero sync',form('zotero',
+  dialog(quodText("Zotero sync"),form('zotero',
     txt('Enter your Zotero user ID and an API key for your personal library. The key stays in memory until you reload or disconnect.','muted')+
     field('Numeric Zotero user ID','user',zoteroAuth?.user,{required:true})+
     field('Zotero API key','key',zoteroAuth?.key,{type:'password',required:true,maxLength:180})+
@@ -1314,7 +1314,7 @@ function zoteroDialog() {
     txt('Pull updates citation records from Zotero. Send triage writes only Quod stage tags to linked items. Add unlinked references creates new items.','meta')+
     '<div class="inline wrap-inline">'+button('Send triage','zotero-push','','secondary','link')+
     (local?button('Add unlinked references ('+local+')','zotero-create','','secondary','plus'):'')+
-    (zoteroAuth?button('Disconnect','zotero-disconnect','','ghost'):'')+'</div>',
+    (zoteroAuth?button(quodText("Disconnect"),'zotero-disconnect','','ghost'):'')+'</div>',
     'Pull from Zotero'));
 }
 function getZoteroAuth(data) {
@@ -1452,7 +1452,7 @@ async function handleSubmit(target) {
   }
   if(method==='decompose'){
     const steps=actionLines(data.steps);
-    if(!steps.length) throw Error('Add at least one next action.');
+    if(!steps.length) throw Error(quodText("Add at least one next action."));
     if(steps.length>50) throw Error('Use up to 50 steps at a time.');
     const date=data.date||(data.today==='on'?today():'');
     const actions=steps.map((title,index)=>({id:id(),title:title.slice(0,180),details:'Part of: '+data.goal,minutes:num(data.minutes),
@@ -1511,7 +1511,7 @@ async function handleSubmit(target) {
   }
   if(method==='zotero') return performZotero(target,'pull');
   if(method==='bib-load'||method==='restore-load'){
-    if(!data.file?.size) throw Error('Choose a file to continue.');
+    if(!data.file?.size) throw Error(quodText("Choose a file to continue."));
     if(data.file.size>25_000_000) throw Error('Choose a file smaller than 25 MB.');
     const session=dialogSession;
     const contents=(await data.file.text()).replace(/^\uFEFF/,'');
@@ -1589,7 +1589,7 @@ function performZotero(element,operation){
 }
 function quick() {
   const choices=[['Task','tasks','plus'],['Milestone','milestones','flag'],['Reference','reading','book'],['Linked note','notes','link'],['Pipeline item','pipeline','columns'],['Advisor meeting','meetings','people'],['Log entry','logs','journal'],['Draft','drafts','edit']];
-  dialog('Quick add','<div class="stats">'+choices.map(([label,name,icon])=>button(label,'new',name,'secondary',icon)).join('')+'</div>');
+  dialog(quodText("Quick add"),'<div class="stats">'+choices.map(([label,name,icon])=>button(label,'new',name,'secondary',icon)).join('')+'</div>');
 }
 const actions={
   ...quodActions,
@@ -1652,7 +1652,7 @@ const actions={
   },
   'timer-settings':timerSettings,
   'enable-timer-sound':()=>{armTimerChime();commit();},
-  'rest-date':()=>dialog('Mark a rest day', form('rest-date',field('Date','date',today(),{type:'date',required:true}),'Save rest day')),
+  'rest-date':()=>dialog(quodText("Mark a rest day"), form('rest-date',field(quodText("Date"),'date',today(),{type:'date',required:true}),'Save rest day')),
   rest:()=>{
     const date=today();
     const had=state.rest.includes(date);
@@ -1726,7 +1726,7 @@ const actions={
     if(copy?.raw) download(exportName('-original.json'),copy.raw,'application/json;charset=utf-8');
   },
   'restore-confirm':()=>replaceWorkspace(pendingImport,'Workspace restored.'),
-  reset:()=>confirm('Replace this workspace?', 'Start a blank workspace? Export a JSON backup first if you want a file copy of your current work.','reset-confirm','blank','Start blank'),
+  reset:()=>confirm(quodText("Replace this workspace?"), 'Start a blank workspace? Export a JSON backup first if you want a file copy of your current work.','reset-confirm','blank','Start blank'),
   'reset-confirm':()=>replaceWorkspace(blank(),'Blank workspace ready.'),
   zotero:zoteroDialog,
   'zotero-push':(_value,element)=>performZotero(element.closest('form'),'push'),

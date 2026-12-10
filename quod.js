@@ -38,13 +38,13 @@ function checkSlotFit(t) {
   const kind=taskKind(t);
   if(researchBlock(t)){
     if(!Number.isInteger(Number(t.minutes))||Number(t.minutes)<1) throw Error('Enter the number of minutes for this research or reading block.');
-    if(Number(t.minutes)>720) throw Error('Choose a block of at most 12 hours.');
+    if(Number(t.minutes)>720) throw Error(quodText("Choose a block of at most 12 hours."));
   } else if(kind!=='small') throw Error('Use a maintenance task for teaching, service, or personal work.');
-  else if(!Number.isInteger(Number(t.minutes))||num(t.minutes)<1||num(t.minutes)>720) throw Error('Choose a duration between 1 and 720 minutes.');
+  else if(!Number.isInteger(Number(t.minutes))||num(t.minutes)<1||num(t.minutes)>720) throw Error(quodText("Choose a duration between 1 and 720 minutes."));
 }
 function ensureSlot(t,date,skip=[]) {
   if(!date||!onBoard(t)) return;
-  if(!validDay(date)||date<today()) throw Error('Choose today or a future work date.');
+  if(!validDay(date)||date<today()) throw Error(quodText("Choose today or a future work date."));
   checkSlotFit(t);
   // Capacity is guidance; adding real work must not require changing settings.
 
@@ -141,10 +141,10 @@ function syncTaskGoal(form){
 function parkedGoalFields(task,reference=task){
   const kind=taskKind(task||{role:'Research'});
   return tick('horizon','Park in Horizon and keep the return cue',false)+
-    '<details class="details-options"><summary>Return block details</summary>'+
+    '<details class="details-options"><summary>'+e(quodText("Return block details"))+'</summary>'+
     '<div class="form-grid">'+select('Type for a new action','returnKind',reference&&reference.role!=='Research'?[dayKinds[1]]:dayKinds,kind)+
     field('Minutes for a new block','returnMinutes',15,{type:'number',min:1,max:720})+
-    (state.reading.length?'<div data-block-paper'+(kind==='reading'?'':' hidden')+'>'+select('Reference (optional)','returnPaper',refs('reading'),task?.paper)+'</div>':'')+
+    (state.reading.length?'<div data-block-paper'+(kind==='reading'?'':' hidden')+'>'+select(quodText("Reference (optional)"),'returnPaper',refs('reading'),task?.paper)+'</div>':'')+
     goalFields(task||{},{prefix:'return',title:'For a research block',open:kind==='deep'})+'</div></details>';
 }
 
@@ -157,11 +157,11 @@ const decisionText={
 function decisionDrawer(){
   const pending=state.tasks.filter(t=>!t.archivedAt&&t.decisionReason&&['Next','Waiting'].includes(t.status));
   if(!pending.length) return '';
-  return '<details class="decision-drawer" data-task-drawer="decide"><summary>Decide<span class="decision-dot" aria-label="Decisions available"></span></summary>'+
+  return '<details class="decision-drawer" data-task-drawer="decide"><summary>'+e(quodText("Decide"))+'<span class="decision-dot" aria-label="Decisions available"></span></summary>'+
     '<div class="decision-content">'+pagedTaskList(pending.sort((a,b)=>(a.decisionDay||'').localeCompare(b.decisionDay||'')),'decide','decisions',t=>{
       const old=t.decisionReason==='compost';
       const small=button(old?'Make a 15-minute starter':'Make it smaller','decision-smaller',t.id,'secondary','spark');
-      const defer=old?'':button('Defer','decision-defer',t.id,'ghost','calendar');
+      const defer=old?'':button(quodText("Defer"),'decision-defer',t.id,'ghost','calendar');
       return '<article class="decision-row"><div><h4>'+e(t.title)+'</h4>'+txt(decisionText[t.decisionReason])+'</div>'+
         '<div class="inline wrap-inline">'+small+defer+button(old?'Compost':'Drop','archive-work',t.id,'ghost')+'</div></article>';
     })+'</div></details>';
@@ -174,9 +174,9 @@ function decisionSmaller(key) {
   const label=compost?'Make a 15-minute starter':'Make this smaller';
   const defaultTitle=hasText(t.response)?t.response:hasText(t.title)&&num(t.minutes)<=mins?t.title:'';
   dialog(label,form('decision-smaller',txt(t.title,'plan-question')+
-    field('Concrete starter action','title',defaultTitle,{required:true,placeholder:'Open the draft and outline one claim'})+
-    select('Block type','planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t))+
-    field('Work date','date',compost?'':today(),{type:'date'})+
+    field(quodText("Concrete starter action"),'title',defaultTitle,{required:true,placeholder:'Open the draft and outline one claim'})+
+    select(quodText("Block type"),'planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t))+
+    field(quodText("Work date"),'date',compost?'':today(),{type:'date'})+
     txt('Leave the date empty to keep the starter in Horizon. The original stays in the archive.','meta')+
     goalFields(t,{open:taskKind(t)==='deep'}),compost?'Save 15-minute starter':'Save five-minute starter','',t.id));
   syncTaskGoal($('form',modal));
@@ -185,7 +185,7 @@ function decisionDefer(key) {
   const t=find('tasks',key);
   if(!t||t.archivedAt||t.status==='Done')return;
   dialog('Defer this action',form('decision-defer',txt(t.title,'plan-question')+
-    field('New work date','date','',{type:'date'})+
+    field(quodText("New work date"),'date','',{type:'date'})+
     txt('Leave the date empty to return this action to Horizon. Its due date stays the same.','meta'),
     'Defer action','',t.id));
 }
@@ -202,17 +202,17 @@ function archiveWork(t, reason='Dropped') {
 function archivePanel(){
   const archived=state.tasks.filter(t=>t.archivedAt);
   if(!archived.length)return '';
-  return '<details class="decision-drawer" data-task-drawer="archive"><summary>Archive</summary><div class="decision-content">'+pagedTaskList(archived,'archive','archived tasks',t=>
+  return '<details class="decision-drawer" data-task-drawer="archive"><summary>'+e(quodText("Archive"))+'</summary><div class="decision-content">'+pagedTaskList(archived,'archive','archived tasks',t=>
     listRow(t.title,txt([t.archiveReason,displayDate(t.archivedAt)].filter(Boolean).join(' · ')),
       button('Restore to Horizon','restore-work',t.id,'secondary')))+'</div></details>';
 }
 function finishFeed() {
   const finished=state.logs.filter(l=>!l.private&&(['Task done','Milestone done','Chapter cleared'].includes(l.kind)||(l.kind==='Focus'&&l.blockCompleted)));
   const recent=[...finished].sort(recentOrder).slice(0,4);
-  return panel('Finishes',recent.length?recent.map(l=>listRow(l.title,
+  return panel(quodText("Finishes"),recent.length?recent.map(l=>listRow(l.title,
     txt((l.kind==='Focus'?'Focus block completed':l.kind==='Task done'?'Action completed':l.kind)+' · '+displayDate(l.date)),
     '', '<span class="soft-icon">'+glyph(l.kind==='Focus'?'timer':'check')+'</span>')).join(''):
-    empty('Completed actions, focus blocks, and milestones will appear here.'),{className:'completed-panel',action:button('Research log','page','log','ghost')});
+    empty('Completed actions, focus blocks, and milestones will appear here.'),{className:'completed-panel',action:button(quodText("Research log"),'page','log','ghost')});
 }
 function recordMilestone(item,previous){
   if(item.status==='Done'&&previous?.status!=='Done'){
@@ -231,7 +231,7 @@ function recordMilestone(item,previous){
 async function quodSubmit(method,target,data){
   if(!['decision-smaller','decision-defer'].includes(method))return false;
   const work=find('tasks',target.dataset.key);
-  if(!work||work.archivedAt||work.status==='Done')throw Error('Choose an open action.');
+  if(!work||work.archivedAt||work.status==='Done')throw Error(quodText("Choose an open action."));
   if(method==='decision-defer'){
     ensureSlot({...work,status:'Next'},data.date);
     work.planDate=data.date;work.primaryDay='';

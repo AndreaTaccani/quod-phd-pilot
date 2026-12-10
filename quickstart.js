@@ -26,27 +26,27 @@ function projectsHomeView() {
 
 function quickTaskForm({compact=false,preset={}}={}) {
   const previewId='quick-preview-'+id();
-  const details=pair(select('When','quickWhen',quodChoices([['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']]),'auto'),
-    field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
-    '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
-    pair(select('Work type','quickKind',quodChoices([['auto','Choose from the text'],['deep','Research'],['reading','Reading'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']]),'auto'),
-      select('Project','quickProject',[...quodChoices([['auto','Suggest from the task'],['','No project']]),...refs('projects').slice(1)],'auto'))+
-    field('Due date (optional)','quickDue','',{type:'date'});
+  const details=pair(select(quodText("When"),'quickWhen',quodChoices([['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']]),'auto'),
+    field(quodText("Minutes (optional)"),'minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
+    '<div data-quick-date hidden>'+field(quodText("Work date"),'quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
+    pair(select(quodText("Work type"),'quickKind',quodChoices([['auto','Choose from the text'],['deep','Research'],['reading','Reading'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']]),'auto'),
+      select(quodText("Project"),'quickProject',[...quodChoices([['auto','Suggest from the task'],['','No project']]),...refs('projects').slice(1)],'auto'))+
+    field(quodText("Due date (optional)"),'quickDue','',{type:'date'});
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
     field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes',describedBy:previewId})+
     '<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div>'+
     '<p class="budget-notice" data-quick-budget role="status" hidden></p>'+
-    '<details class="details-options quick-options"><summary>Adjust details</summary><div class="form-grid">'+details+'</div></details>'+
+    '<details class="details-options quick-options"><summary>'+e(quodText("Adjust details"))+'</summary><div class="form-grid">'+details+'</div></details>'+
     '<p class="error-text" data-error role="alert" hidden></p><div class="quick-actions">'+
-    '<button class="btn primary" type="submit" value="add">Add task</button><button class="btn secondary" type="submit" value="start">'+glyph('play')+'Start now</button>'+
-    '<button class="btn ghost" type="submit" value="later">Save for later</button></div></form>';
+    '<button class="btn primary" type="submit" value="add">'+e(quodText("Add task"))+'</button><button class="btn secondary" type="submit" value="start">'+glyph('play')+e(quodText('Start now'))+'</button>'+
+    '<button class="btn ghost" type="submit" value="later">'+e(quodText("Save for later"))+'</button></div></form>';
 }
 function quickTaskPanel(compact=false) {
-  return '<section class="panel quick-entry'+(compact?' compact-entry':'')+'">'+(!compact?'<h2>Start with one thing.</h2><p class="muted">A task is enough. Everything else can wait.</p>':'')+quickTaskForm({compact})+'</section>';
+  return '<section class="panel quick-entry'+(compact?' compact-entry':'')+'">'+(!compact?'<h2>'+e(quodText("Start with one thing."))+'</h2><p class="muted">'+e(quodText("A task is enough. Everything else can wait."))+'</p>':'')+quickTaskForm({compact})+'</section>';
 }
 function quickTaskDialog(preset={}) {
   if(viewMode!=='normal') return captureDialog();
-  dialog('Add task',quickTaskForm({preset}));
+  dialog(quodText("Add task"),quickTaskForm({preset}));
   updateQuickTaskPreview($('[data-form="quick-task"]',modal));
 }
 function quickTaskCandidate(target,data) {
@@ -109,13 +109,13 @@ function quickBudgetMessage(candidate) {
   const budget=researchBudget(candidate.planDate);
   const projected=researchCommitmentFor(candidate.planDate).committedMinutes+candidate.minutes;
   if(projected<=budget) return '';
-  return 'With this task: '+workDuration(Math.ceil(projected))+' of '+workDuration(budget)+' budget · '+
-    workDuration(Math.ceil(projected-budget))+' over budget. You can still add or start it.';
+  return quodText('With this task:')+' '+workDuration(Math.ceil(projected))+' '+quodText('of')+' '+workDuration(budget)+' '+quodText('budget')+' · '+
+    workDuration(Math.ceil(projected-budget))+' '+quodText('over budget')+'. '+quodText('You can still add or start it.');
 }
 function quickTaskSummary(candidate) {
   return [candidate.planDate?candidate.planDate===today()?quodText('Today'):displayDate(candidate.planDate):quodText('Saved for later'),
     workDuration(candidate.minutes),quodText(candidate.planKind==='reading'?'Reading':candidate.role),
-    find('projects',candidate.project)?.title,candidate.date?'Due '+displayDate(candidate.date):'',
+    find('projects',candidate.project)?.title,candidate.date?quodText('Due')+' '+displayDate(candidate.date):'',
     candidate.repeat&&candidate.repeat!=='None'?quodText(candidate.repeat):''].filter(Boolean).join(' · ');
 }
 function updateQuickTaskPreview(target) {
@@ -123,14 +123,14 @@ function updateQuickTaskPreview(target) {
   target.elements.quickDate.disabled=target.elements.quickWhen.value!=='date';
   const data=readForm(target), candidate=quickTaskCandidate(target,data);
   const preview=$('[data-quick-preview]',target);
-  const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.map(quodText).join(' '):'');
+  const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+quodText(candidate.estimate.reason):'')+(candidate.warnings?.length?' · '+candidate.warnings.map(quodText).join(' '):'');
   if(preview.textContent!==summary) preview.textContent=summary;
   const notice=$('[data-quick-budget]',target), warning=quickBudgetMessage(candidate);
   if(notice.textContent!==warning) notice.textContent=warning;
   notice.hidden=!warning;
   const start=$('button[value="start"]',target);
   start.disabled=Boolean(candidate.planDate&&candidate.planDate!==today());
-  start.title=start.disabled?'Choose today to start this task now.':'';
+  start.title=start.disabled?quodText('Choose today to start this task now.'):'';
   $('[data-quick-date]',target).hidden=data.quickWhen!=='date';
   const duration=$('[name="minutes"]',target);
   duration.placeholder=String(candidate.minutes);
@@ -150,9 +150,9 @@ function plannerEvents(date) {
 function todayCalendarPanel() {
   const entries=QuodCalendar.collectItems(state,{from:today(),to:fromToday(1)}).filter(item=>item.source==='import'||item.kind==='Meeting');
   if(!entries.length) return '';
-  return panel('On your calendar',entries.slice(0,4).map(item=>listRow(item.title,txt(item.allDay?'All day':
+  return panel(quodText("On your calendar"),entries.slice(0,4).map(item=>listRow(item.title,txt(item.allDay?'All day':
     Number.isFinite(item.start)?new Date(item.start).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):item.startTime||''))).join(''),
-    {action:button('Open','page','calendar','ghost')});
+    {action:button(quodText("Open"),'page','calendar','ghost')});
 }
 function plannerBudget(date) {
   const base=researchBudget(date);
@@ -185,11 +185,11 @@ function suggestDayDialog(date=today(),allowOverBudget=false) {
       e([item.startTime,workDuration(item.minutes),item.reason].filter(Boolean).join(' · '))+'</span></span></label>';
   }).join('');
   dialog('Suggested plan for '+(date===today()?'today':displayDate(date)),rows?form('apply-day-plan',
-    txt('Choose what to add. Existing plans stay where you put them.','muted')+budgetNote+rows+
+    txt(quodText("Choose what to add. Existing plans stay where you put them."),'muted')+budgetNote+rows+
     txt('Suggested times use your '+loadCalendar(state.calendar).workStart+'–'+loadCalendar(state.calendar).workEnd+' workday and calendar events. You can change each task afterward.','meta')+
     '<div>'+toggle+'</div>','Add selected tasks'):
-    txt('No unscheduled work fits the current suggestion settings. You can still add work manually, or change which tasks Quod suggests.','muted')+
-    '<div class="form-actions">'+toggle+cancel()+button('Try tomorrow','suggest-day-tomorrow',date,'secondary')+button('All tasks','page-from-dialog','tasks','ghost')+'</div>');
+    txt(quodText("No unscheduled work fits the current suggestion settings. You can still add work manually, or change which tasks Quod suggests."),'muted')+
+    '<div class="form-actions">'+toggle+cancel()+button(quodText("Try tomorrow"),'suggest-day-tomorrow',date,'secondary')+button(quodText("All tasks"),'page-from-dialog','tasks','ghost')+'</div>');
 }
 function dismissedSuggestion(key) { return arr(state.support.dismissedSuggestions).includes(key); }
 function smartSuggestionsPanel() {
@@ -198,25 +198,25 @@ function smartSuggestionsPanel() {
   const recurring=QuodProductivity.suggestRecurringTasks(state.tasks,{today:today()}).find(x=>!dismissedSuggestion('repeat:'+(x.taskId||x.title)));
   const pieces=[];
   if(split) pieces.push('<div class="suggestion-row"><div><h3>'+e(split.task.title)+'</h3>'+txt(split.suggestion.reason,'meta')+'</div><div class="inline wrap-inline">'+
-    button('Try a smaller step','suggest-smaller',split.task.id,'secondary')+button('Dismiss','dismiss-suggestion','split:'+split.task.id,'ghost')+'</div></div>');
+    button(quodText("Try a smaller step"),'suggest-smaller',split.task.id,'secondary')+button(quodText("Dismiss"),'dismiss-suggestion','split:'+split.task.id,'ghost')+'</div></div>');
   if(recurring) pieces.push('<div class="suggestion-row"><div><h3>'+e(recurring.title)+'</h3>'+txt(recurring.reason,'meta')+'</div><div class="inline wrap-inline">'+
-    button('Repeat this task','suggest-repeat',recurring.taskId||recurring.title,'secondary')+button('Dismiss','dismiss-suggestion','repeat:'+(recurring.taskId||recurring.title),'ghost')+'</div></div>');
-  return pieces.length?panel('A useful next step',pieces.join(''),{className:'subtle'}):'';
+    button(quodText("Repeat this task"),'suggest-repeat',recurring.taskId||recurring.title,'secondary')+button(quodText("Dismiss"),'dismiss-suggestion','repeat:'+(recurring.taskId||recurring.title),'ghost')+'</div></div>');
+  return pieces.length?panel(quodText("A useful next step"),pieces.join(''),{className:'subtle'}):'';
 }
 function resumeWorkPanel() {
   const log=[...state.logs].reverse().find(item=>item.restartNote&&!item.returnTask&&!dismissedSuggestion('resume:'+item.id));
   if(!log) return '';
-  return panel('Pick up where you left off',txt(log.restartNote,'format')+txt(find('projects',log.restartProject)?.title,'meta')+
-    '<div class="inline wrap-inline compact">'+button('Resume this work','resume-quick',log.id,'secondary','play')+
-    button('Dismiss','dismiss-suggestion','resume:'+log.id,'ghost')+'</div>');
+  return panel(quodText("Pick up where you left off"),txt(log.restartNote,'format')+txt(find('projects',log.restartProject)?.title,'meta')+
+    '<div class="inline wrap-inline compact">'+button(quodText("Resume this work"),'resume-quick',log.id,'secondary','play')+
+    button(quodText("Dismiss"),'dismiss-suggestion','resume:'+log.id,'ghost')+'</div>');
 }
 function projectSuggestionsPanel() {
   const suggestions=QuodProductivity.suggestProjectLinks(state.tasks,state.projects,{milestones:state.milestones}).filter(item=>!dismissedSuggestion('project:'+item.taskId+':'+item.projectId));
   if(!suggestions.length) return '';
-  return '<div class="section-gap">'+panel('Suggested project links',suggestions.slice(0,8).map(item=>listRow(find('tasks',item.taskId)?.title||item.title,
+  return '<div class="section-gap">'+panel(quodText("Suggested project links"),suggestions.slice(0,8).map(item=>listRow(find('tasks',item.taskId)?.title||item.title,
     txt('Add to '+(find('projects',item.projectId)?.title||'project')+' · '+item.reason),
-    button('Link task','accept-project-link',frag(item.taskId,item.projectId),'secondary')+
-    button('Dismiss','dismiss-suggestion','project:'+item.taskId+':'+item.projectId,'ghost'))).join(''))+'</div>';
+    button(quodText("Link task"),'accept-project-link',frag(item.taskId,item.projectId),'secondary')+
+    button(quodText("Dismiss"),'dismiss-suggestion','project:'+item.taskId+':'+item.projectId,'ghost'))).join(''))+'</div>';
 }
 function suggestedStarter(key) {
   const task=find('tasks',key);
@@ -230,9 +230,9 @@ function suggestedRepeat(key) {
   const task=find('tasks',item.taskId), existing=task&&openAction(task)?task:null;
   const planned=existing&&validDay(existing.planDate)?existing.planDate:'';
   const timing=planned?txt('Already planned for '+displayDate(planned)+'. This date will stay the same.','meta'):
-    field('Next work date','date',item.nextDate&&item.nextDate>=today()?item.nextDate:fromToday(1),{type:'date',min:today(),required:true});
-  dialog('Repeat this task',form('accept-repeat',txt(item.title,'plan-question')+txt(item.reason,'muted')+
-    select('Repeat after completion','repeat',['Daily','Weekly','Monthly'],item.repeat||'Weekly')+
+    field(quodText("Next work date"),'date',item.nextDate&&item.nextDate>=today()?item.nextDate:fromToday(1),{type:'date',min:today(),required:true});
+  dialog(quodText("Repeat this task"),form('accept-repeat',txt(item.title,'plan-question')+txt(item.reason,'muted')+
+    select(quodText("Repeat after completion"),'repeat',['Daily','Weekly','Monthly'],item.repeat||'Weekly')+
     timing+(existing?.date?txt('The due date stays '+displayDate(existing.date)+'.','meta'):''),
     existing?'Enable repeat':'Add repeating task','',key));
 }
@@ -242,11 +242,11 @@ async function quickstartSubmit(method,target,data) {
     const candidate=quickTaskCandidate(target,data);
     requireActionText(candidate.title);
     if(candidate.title.length>1000) throw Error('Keep a task under 1,000 characters.');
-    if(!Number.isInteger(candidate.minutes)||candidate.minutes<1||candidate.minutes>720) throw Error('Choose a duration between 1 and 720 minutes.');
+    if(!Number.isInteger(candidate.minutes)||candidate.minutes<1||candidate.minutes>720) throw Error(quodText("Choose a duration between 1 and 720 minutes."));
     if(data.intent==='start') {
       if(state.focus.status!=='idle') throw Error('A session is already running. Add this task to start it later.');
       if(state.support.park) return closeParkDialog(),true;
-      if(candidate.planDate&&candidate.planDate!==today()) throw Error('Choose today to start this task now.');
+      if(candidate.planDate&&candidate.planDate!==today()) throw Error(quodText("Choose today to start this task now."));
       candidate.planDate=today();
     }
     if(candidate.project&&!find('projects',candidate.project)) candidate.project='';

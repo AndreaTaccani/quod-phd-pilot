@@ -352,7 +352,7 @@ function calendarView(){
     if(mode==='month')return calendarMonthDay(day,events,p,range.month);
     if(mode==='day'||mode==='three')return calendarTimedDay(day,events,p,calendar);
     return '<section class="calendar-day'+(day===today()?' calendar-today':'')+'" data-calendar-day="'+day+'">'+calendarDayHeader(day,p)+
-      (busy?txt(workDuration(busy)+' busy in your workday','calendar-busy'):'')+
+      (busy?txt(workDuration(busy)+' '+quodText('busy in your workday'),'calendar-busy'):'')+
       (events.length?events.map(calendarItemRow).join(''):empty(quodText('Nothing scheduled')))+'</section>';
   }).join('');
   const weekdays=mode==='month'?'<div class="calendar-month-weekdays">'+Array.from({length:7},(_,i)=>'<span>'+e(quodText(QuodPreferences.weekdays[(p.weekStart+i)%7]))+'</span>').join('')+'</div>':'';
@@ -365,39 +365,39 @@ function calendarView(){
     '<div class="filters" aria-label="'+e(quodText('Calendar view'))+'">'+QuodPreferences.views.map(([key,label])=>'<button type="button" class="chip-button'+(mode===key?' selected':'')+'" aria-pressed="'+(mode===key)+'" data-action="calendar-mode" data-value="'+key+'">'+e(quodText(label))+'</button>').join('')+'</div></div>'+
     (imported?'<p class="meta calendar-import-status">'+e(imported.name)+' · imported through '+e(displayDate(imported.through,{month:'short',day:'numeric',year:'numeric'}))+'. Import again to refresh changes.</p>':'')+
     weekdays+'<div class="calendar-'+mode+'" data-calendar-view="'+mode+'" style="--workday-count:'+p.workdays.length+'">'+(contents||empty(quodText('No events in this period.')))+'</div>'+
-    '<div class="section-gap">'+panel(quodText('Plan around your calendar'),txt('Imported events stay in your calendar. Review their effect on your research time before changing a budget.','muted')+
+    '<div class="section-gap">'+panel(quodText('Plan around your calendar'),txt(quodText("Imported events stay in your calendar. Review their effect on your research time before changing a budget."),'muted')+
       '<div class="inline wrap-inline compact">'+button(quodText('Review available time'),'calendar-budget','','secondary')+button(quodText('Advisor meetings'),'page','advisor','ghost')+button(quodText('Calendar preferences'),'page','settings','ghost')+'</div>',{className:'subtle'})+'</div>';
 }
 function calendarImportDialog(){
   pendingCalendarImport=null;
-  dialog('Import your calendar',form('calendar-load',txt('Choose an .ics export from Google Calendar, Outlook, Apple Calendar, or another calendar app. Review the events before adding them. This is a snapshot; import a fresh file to update it.','muted')+
-    '<label class="field">Calendar file<input type="file" name="file" accept=".ics,text/calendar" required></label>'+
-    pair(field('From','from',today(),{type:'date',required:true}),field('Through','through',shift(today(),180),{type:'date',required:true}))+
-    txt('Daily and weekly recurrence, time zones, exclusions, and individual occurrence changes are supported. Any unsupported series are listed in the preview.','meta'),'Preview events'));
+  dialog(quodText("Import your calendar"),form('calendar-load',txt(quodText("Choose an .ics export from Google Calendar, Outlook, Apple Calendar, or another calendar app. Review the events before adding them. This is a snapshot; import a fresh file to update it."),'muted')+
+    '<label class="field">'+e(quodText("Calendar file"))+'<input type="file" name="file" accept=".ics,text/calendar" required></label>'+
+    pair(field(quodText("From"),'from',today(),{type:'date',required:true}),field(quodText("Through"),'through',shift(today(),180),{type:'date',required:true}))+
+    txt(quodText("Daily and weekly recurrence, time zones, exclusions, and individual occurrence changes are supported. Any unsupported series are listed in the preview."),'meta'),'Preview events'));
 }
 function calendarBudgetDialog(){
   const calendar=loadCalendar(state.calendar);
-  dialog('Review available time',form('calendar-budget',pair(field('Workday starts','workStart',calendar.workStart,{type:'time',required:true}),field('Workday ends','workEnd',calendar.workEnd,{type:'time',required:true}))+
-    field('Date','date',today(),{type:'date',min:today(),required:true})+txt('Overlapping busy events count once. Quod will suggest a research budget within the free time in this window. Existing tasks stay scheduled.','meta'),'Preview budget'));
+  dialog(quodText("Review available time"),form('calendar-budget',pair(field(quodText("Workday starts"),'workStart',calendar.workStart,{type:'time',required:true}),field(quodText("Workday ends"),'workEnd',calendar.workEnd,{type:'time',required:true}))+
+    field(quodText("Date"),'date',today(),{type:'date',min:today(),required:true})+txt(quodText("Overlapping busy events count once. Quod will suggest a research budget within the free time in this window. Existing tasks stay scheduled."),'meta'),'Preview budget'));
 }
 async function calendarSubmit(method,target,data){
   if(method==='calendar-load'){
-    if(!data.file?.size) throw Error('Choose an .ics calendar file.');
+    if(!data.file?.size) throw Error(quodText("Choose an .ics calendar file."));
     if(data.file.size>5_000_000) throw Error('Choose a calendar export smaller than 5 MB.');
-    if(!validDay(data.from)||!validDay(data.through)||data.through<data.from) throw Error('Choose a valid date range.');
+    if(!validDay(data.from)||!validDay(data.through)||data.through<data.from) throw Error(quodText("Choose a valid date range."));
     const session=dialogSession,contents=await data.file.text();
     if(session!==dialogSession||!modal.open) return true;
     const parsed=QuodCalendar.parseICS(contents,{startDay:data.from,endDay:shift(data.through,1)});
     if(!parsed.sourceCount) throw Error('This file has no calendar events.');
     pendingCalendarImport={parsed,name:data.file.name};
     const updated=loadCalendar(state.calendar).events.filter(item=>parsed.replacedUIDs.includes(item.uid)||parsed.removedInstances.includes(item.id)).length;
-    dialog('Review calendar import',txt(parsed.events.length+' events · '+displayDate(data.from)+' to '+displayDate(data.through),'plan-question')+
+    dialog(quodText("Review calendar import"),txt(parsed.events.length+' events · '+displayDate(data.from)+' to '+displayDate(data.through),'plan-question')+
       txt('Event times are shown in '+parsed.timeZone+'.'+(updated?' This replaces '+updated+' previously imported occurrences from matching series.':''),'meta')+
       (parsed.warnings.length?'<div class="callout warning"><h3>'+parsed.warnings.length+' series skipped</h3>'+parsed.warnings.map(item=>txt(item.title+': '+item.message,'meta')).join('')+'</div>':'')+
       '<div class="calendar-preview">'+parsed.events.slice(0,12).map(item=>listRow(item.title,txt((item.allDay?displayDate(item.startDate):displayDate(QuodCalendar.dateAt(item.start)))+' · '+calendarTime(item),'meta'))).join('')+'</div>'+
       (parsed.events.length>12?txt('And '+(parsed.events.length-12)+' more events.','meta'):'')+
       txt('Your tasks and research budgets stay as they are. Cancelled or excluded occurrences in supported series are removed from the previous snapshot.','meta')+
-      '<div class="form-actions">'+cancel()+(parsed.events.length||updated?button('Import events','calendar-accept','','primary'):'')+'</div>');
+      '<div class="form-actions">'+cancel()+(parsed.events.length||updated?button(quodText("Import events"),'calendar-accept','','primary'):'')+'</div>');
     return true;
   }
   if(method==='calendar-budget'){
@@ -405,7 +405,7 @@ async function calendarSubmit(method,target,data){
     const calendar=loadCalendar(state.calendar),windowOptions={workStart:data.workStart,workEnd:data.workEnd};
     const windowMinutes=(QuodCalendar.stampForDay(data.date,data.workEnd)-QuodCalendar.stampForDay(data.date,data.workStart))/60000;
     const busy=QuodCalendar.busyMinutes(calendar.events,data.date,windowOptions),current=researchBudget(data.date),proposed=Math.min(current,Math.max(0,Math.floor(windowMinutes-busy)));
-    dialog('Suggested research budget',form('calendar-budget-apply',txt(displayDate(data.date,{weekday:'long',month:'long',day:'numeric'}),'plan-question')+
+    dialog(quodText("Suggested research budget"),form('calendar-budget-apply',txt(displayDate(data.date,{weekday:'long',month:'long',day:'numeric'}),'plan-question')+
       txt(workDuration(busy)+' busy · '+workDuration(Math.max(0,windowMinutes-busy))+' free between '+data.workStart+' and '+data.workEnd+'.','muted')+
       txt('Current research budget: '+workDuration(current)+'. Suggested budget: '+workDuration(proposed)+'.','muted')+
       '<input type="hidden" name="date" value="'+e(data.date)+'"><input type="hidden" name="minutes" value="'+proposed+'"><input type="hidden" name="workStart" value="'+e(data.workStart)+'"><input type="hidden" name="workEnd" value="'+e(data.workEnd)+'">'+
@@ -444,6 +444,6 @@ const calendarActions={
     const items=QuodCalendar.collectItems(state,{from:today(),to:shift(today(),366),includeImported:false});
     if(!items.length) return notify('Add a planned task, meeting, or deadline before exporting.');
     download(exportName('-calendar.ics'),QuodCalendar.toICS(items),'text/calendar;charset=utf-8');
-    notify('Calendar exported. Import it in your calendar app; future edits need a new export.');
+    notify(quodText("Calendar exported. Import it in your calendar app; future edits need a new export."));
   }
 };

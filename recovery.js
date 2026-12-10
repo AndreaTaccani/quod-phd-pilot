@@ -81,7 +81,7 @@ async function getRecoveryOptions() {
   });
 }
 function openRecovery() {
-  dialog('Recover workspace',txt('Checking this browser for saved copies…','muted')+cancel());
+  dialog(quodText("Recover workspace"),txt('Checking this browser for saved copies…','muted')+cancel());
   const session=dialogSession;
   getRecoveryOptions().then(copies=>{
     if(session!==dialogSession||!modal.open) return;
@@ -89,11 +89,11 @@ function openRecovery() {
     const items=copies.map((copy,index)=>{
       const info=copy.workspace?workspaceCounts(copy.workspace)+(copy.repaired?' · Invalid dates or times can be repaired.':''):'Download this copy for recovery.';
       const when=copy.date?' · '+new Date(copy.date).toLocaleString():'';
-      return listRow(copy.label+when,txt(info,'meta'),(copy.workspace?button('Preview restore','recover-copy',String(index),'secondary'):'')+
-        button('Download original','recover-download',String(index),'ghost','download'));
+      return listRow(copy.label+when,txt(info,'meta'),(copy.workspace?button(quodText("Preview restore"),'recover-copy',String(index),'secondary'):'')+
+        button(quodText("Download original"),'recover-download',String(index),'ghost','download'));
     }).join('');
-    dialog('Recover workspace',(items||empty('No other saved copy was found in this browser. Open Quod in the browser and profile you used before, or restore a JSON backup.'))+
-      '<div class="form-actions">'+button('Restore JSON backup','restore','','secondary')+cancel()+'</div>');
+    dialog(quodText("Recover workspace"),(items||empty('No other saved copy was found in this browser. Open Quod in the browser and profile you used before, or restore a JSON backup.'))+
+      '<div class="form-actions">'+button(quodText("Restore JSON backup"),'restore','','secondary')+cancel()+'</div>');
   }).catch(()=>notify('Could not check for saved copies.'));
 }
 function workspaceCounts(value) {
@@ -102,7 +102,7 @@ function workspaceCounts(value) {
 function previewRestore(next,repair=false) {
   const message='This copy has '+workspaceCounts(next)+'. Restoring it will replace the open workspace.'+
     (repair?' Invalid dates or times will be cleared. The original values stay with their records.':'');
-  confirm('Replace this workspace?',message,'restore-confirm','','Restore workspace');
+  confirm(quodText("Replace this workspace?"),message,'restore-confirm','','Restore workspace');
   pendingImport=next;
 }
 async function replaceWorkspace(next,message) {

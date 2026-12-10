@@ -14,7 +14,7 @@ function taskSectionField(task) {
   if(!state.projects.some(project=>arr(project.sections).length)) return '';
   const project=taskProject(task);
   const choices=projectSectionChoices(project?.id);
-  return '<div data-task-section'+(choices.length===1?' hidden':'')+'>'+select('Project section','section',choices,task.section)+'</div>';
+  return '<div data-task-section'+(choices.length===1?' hidden':'')+'>'+select(quodText("Project section"),'section',choices,task.section)+'</div>';
 }
 function syncTaskSection(form) {
   const wrapper=$('[data-task-section]',form);
@@ -41,23 +41,23 @@ function projectsView() {
     if(!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(task);
   }
-  return heading('Projects','Organize your PhD into smaller pieces of work.',button('Add project','new','projects','primary','plus'))+
+  return heading(quodText("Projects"),'Organize your PhD into smaller pieces of work.',button(quodText("Add project"),'new','projects','primary','plus'))+
     '<div class="stack">'+(items.map(project=>{
       const milestones=state.milestones.filter(m=>m.project===project.id).sort(dateOrder);
       const sections=arr(project.sections);
       const nested=sections.map(section=>'<section class="project-section" data-project-section="'+e(section.id)+'"><div class="project-section-head"><h3>'+e(section.title)+'</h3>'+
-        '<div class="inline wrap-inline">'+button('Add action','section-action',section.id,'ghost','plus')+edit('projectSections',section)+'</div></div>'+
+        '<div class="inline wrap-inline">'+button(quodText("Add action"),'section-action',section.id,'ghost','plus')+edit('projectSections',section)+'</div></div>'+
         projectTaskList(groups.get(section)||[])+'</section>').join('');
       const restart=[...state.logs].reverse().find(log=>log.restartProject===project.id && log.restartNote);
-      const resume=restart?'<section class="project-restart"><h3>Resume this project</h3>'+txt(restart.restartNote,'format')+
+      const resume=restart?'<section class="project-restart"><h3>'+e(quodText("Resume this project"))+'</h3>'+txt(restart.restartNote,'format')+
         txt([displayDate(restart.date),restart.title].filter(Boolean).join(' · '),'meta')+
-        '<div class="inline wrap-inline">'+external('Open source',restart.restartUrl)+button('Plan next block','resume-project',restart.id,'secondary','calendar')+'</div></section>':'';
+        '<div class="inline wrap-inline">'+external('Open source',restart.restartUrl)+button(quodText("Plan next block"),'resume-project',restart.id,'secondary','calendar')+'</div></section>':'';
       return panel(project.title,resume+txt(project.outcome,'format muted')+'<div class="inline wrap-inline compact">'+badge(project.status||'Planned')+
-        button('Add section','project-section',project.id,'secondary','plus')+button('Add milestone','project-milestone',project.id,'secondary','plus')+button('Add action','project-action',project.id,'secondary','plus')+'</div>'+
+        button(quodText("Add section"),'project-section',project.id,'secondary','plus')+button(quodText("Add milestone"),'project-milestone',project.id,'secondary','plus')+button(quodText("Add action"),'project-action',project.id,'secondary','plus')+'</div>'+
         (milestones.length?'<div class="compact">'+milestones.map(m=>listRow(m.title,txt([m.status,displayDate(m.date)].filter(Boolean).join(' · '),'meta'),edit('milestones',m))).join('')+'</div>':'')+
         nested+projectTaskList(groups.get(project)||[],sections.length?'Unsectioned actions':'Actions'),
         {action:edit('projects',project),className:QuodPreferences.safeColor(project.color)?'project-color-card work-color-'+QuodPreferences.safeColor(project.color):''});
-    }).join('')||panel('Start a project',empty('Add a project for a paper, a thesis chapter, or an experiment. You can link existing work from its editor.')))+'</div>';
+    }).join('')||panel(quodText("Start a project"),empty(quodText("Add a project for a paper, a thesis chapter, or an experiment. You can link existing work from its editor."))))+'</div>';
 }
 
 const workLimit=16*60;
@@ -150,19 +150,19 @@ function researchCommitmentFor(date) {
 }
 function researchPlanSummary(tasks,budget,date=today()) {
   const commitment=researchCommitmentFor(date);
-  const total=workDuration(Math.ceil(commitment.committedMinutes))+' of '+workDuration(budget)+' budget';
-  const over=commitment.committedMinutes>budget?' · '+workDuration(Math.ceil(commitment.committedMinutes-budget))+' over budget':'';
-  return total+over+' · '+workDuration(Math.ceil(commitment.reservedMinutes))+' remaining planned, '+workDuration(Math.round(commitment.spentMinutes))+' recorded';
+  const total=workDuration(Math.ceil(commitment.committedMinutes))+' '+quodText('of')+' '+workDuration(budget)+' '+quodText('budget');
+  const over=commitment.committedMinutes>budget?' · '+workDuration(Math.ceil(commitment.committedMinutes-budget))+' '+quodText('over budget'):'';
+  return total+over+' · '+workDuration(Math.ceil(commitment.reservedMinutes))+' '+quodText('remaining planned')+', '+workDuration(Math.round(commitment.spentMinutes))+' '+quodText('recorded');
 }
 function workHoursPanel() {
   const logs=workLogsByDay(), day=workDay(today(),logs), suggestion=suggestWork(day,workHistory(logs));
   const main=day.rest?'Rest day':suggestion?(suggestion.minutes?workDuration(suggestion.minutes)+' suggested for research':'No research time suggested'):'Research time';
   const recorded=[day.teaching?workDuration(day.teaching)+' teaching':'',day.research!==null?workDuration(day.research)+' research recorded':''].filter(Boolean);
-  return panel('Work hours',txt(main,'work-hours-value')+
+  return panel(quodText("Work hours"),txt(main,'work-hours-value')+
     txt(recorded.join(' · '),'meta')+
     txt(suggestion?.basis||(!state.workHours.target?'A starting estimate is ready. Work hours are optional.':''),'meta compact')+
-    '<div class="inline wrap-inline compact">'+button('Edit today’s hours','work-day',day.date,'secondary')+
-    button('Work hours settings','work-hours','','ghost')+'</div>',{className:'subtle'});
+    '<div class="inline wrap-inline compact">'+button(quodText("Edit today’s hours"),'work-day',day.date,'secondary')+
+    button(quodText("Work hours settings"),'work-hours','','ghost')+'</div>',{className:'subtle'});
 }
 function workWeekSummary(date,tasks,logs,history) {
   const day=workDay(date,logs), suggestion=date>=today()?suggestWork(day,history):null;
@@ -171,14 +171,14 @@ function workWeekSummary(date,tasks,logs,history) {
     date>=today()?researchPlanSummary(tasks,researchBudget(date,logs,history),date):'',
     day.research!==null?workDuration(day.research)+' research recorded':''].filter(Boolean);
   return '<div class="inline wrap-inline compact work-day-summary">'+txt(summary.join(' · '),'meta')+
-    button('Edit hours','work-day',date,'ghost')+'</div>';
+    button(quodText("Edit hours"),'work-day',date,'ghost')+'</div>';
 }
 const hoursField=(label,name,value,options={})=>field(label,name,value,{type:'number',min:0,max:16,step:0.25,...options});
 function workHoursDialog() {
   const {target,teaching}=state.workHours;
-  dialog('Work hours settings',form('work-hours',hoursField('Research hours on a day without teaching','target',target?target/60:'',{placeholder:'e.g. 4'})+
+  dialog(quodText("Work hours settings"),form('work-hours',hoursField('Research hours on a day without teaching','target',target?target/60:'',{placeholder:'e.g. 4'})+
     txt('Quod learns from research time you log or enter as a daily total. It uses your suggested hours as the planning budget for research and reading. Leave the target blank for a starting budget of '+workDuration(defaultResearchBudget)+' before teaching. Days with no records and rest days stay out of the estimate.','meta')+
-    '<fieldset class="goal-fields"><legend>Recurring teaching hours</legend><div class="form-pair">'+
+    '<fieldset class="goal-fields"><legend>'+e(quodText("Recurring teaching hours"))+'</legend><div class="form-pair">'+
     workWeekdays.map((day,index)=>hoursField(day,'teaching'+index,state.workHours.teachingConfigured?.[index]||teaching[index]?teaching[index]/60:'',{placeholder:'0'})).join('')+'</div></fieldset>',
     'Save work hours'));
 }
@@ -192,7 +192,7 @@ function workDayDialog(date) {
     txt('Leave blank to use your recurring hours and teaching logs. Enter 0 if a class is cancelled.','meta')+
     (date>=today()?hoursField('Research and reading budget (hours)','budget',override?.budget!=null?override.budget/60:'',{placeholder:String(researchBudget(date)/60)})+
       txt('Leave blank to use Quod’s budget for this date.','meta'):'')+
-    (canRecord?field('Actual research minutes (optional)','research',override?.research,{type:'number',min:0,max:workLimit,placeholder:current.research??''})+
+    (canRecord?field(quodText("Actual research minutes (optional)"),'research',override?.research,{type:'number',min:0,max:workLimit,placeholder:current.research??''})+
       txt('A daily total replaces time from your logs for this date. Enter 0 to record a day with no research.','meta'):'')+
     (workRestDay(date)?txt('This date is marked as rest and stays out of the estimate.','meta'):''),'Save day','',date));
 }
@@ -210,7 +210,7 @@ function saveWorkHours(method,target,data) {
     Object.assign(state.workHours,{target:targetMinutes,teaching,teachingConfigured});
   } else {
     const date=target.dataset.key;
-    if(!validDay(date)) throw Error('Choose a valid date.');
+    if(!validDay(date)) throw Error(quodText("Choose a valid date."));
     const teaching=minutes(data.teaching,60);
     const research=date<=today()?minutes(data.research,1):null;
     const budget=date>=today()?minutes(data.budget,60):state.workHours.days[date]?.budget??null;

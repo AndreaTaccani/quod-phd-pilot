@@ -35,7 +35,7 @@ function migrateTasks(tasks) {
   });
 }
 function requireActionText(value) {
-  if(!hasText(value)) throw Error('Enter an action in your own words.');
+  if(!hasText(value)) throw Error(quodText("Enter an action in your own words."));
 }
 function suggestedReturnDay(){
   let date=fromToday(1);
@@ -70,32 +70,32 @@ function planningZoom() {
       '<div class="inline wrap-inline">'+badge(m.status,m.status==='Waiting'?'wait':'')+txt(m.date?displayDate(m.date,{month:'long',day:'numeric',year:'numeric'}):'Flexible timing')+'</div>'+
       txt(m.question||'','plan-question')+txt(m.purpose||'','muted format')+
       '<div class="plan-linked">'+txt(linked.length?linked.filter(t=>t.status==='Done').length+' of '+linked.length+' linked actions completed':'No actions linked yet','meta')+
-      next.slice(0,4).map(t=>'<div class="inline plan-next-row"><span class="grow">'+e(t.title)+'</span>'+button('Plan','reset-plan',t.id,'ghost','calendar')+'</div>').join('')+
+      next.slice(0,4).map(t=>'<div class="inline plan-next-row"><span class="grow">'+e(t.title)+'</span>'+button(quodText("Plan"),'reset-plan',t.id,'ghost','calendar')+'</div>').join('')+
       '<div class="inline wrap-inline">'+button('Break into actions','decompose',m.id,'secondary','plus')+
       (linked.length?button('All linked work','milestone-tasks',m.id,'ghost'):'')+'</div></div></article>';
   }).join(''),{className:'plan-cluster'})).join('');
   return heading(zoom==='quarter'?'Quarterly view':'Thesis view',zoom==='quarter'?'Unresolved milestones through the next 90 days, plus flexible work.':'Follow the connection from your research questions to concrete actions.')+
-    zoomButtons()+'<div class="stack">'+(sections||panel('Shape the roadmap',empty('Add a milestone and the research question it answers.'),{action:button('Add milestone','new','milestones','secondary','plus')}))+'</div>';
+    zoomButtons()+'<div class="stack">'+(sections||panel('Shape the roadmap',empty('Add a milestone and the research question it answers.'),{action:button(quodText("Add milestone"),'new','milestones','secondary','plus')}))+'</div>';
 }
 function resetPlanDialog(key) {
   const t=find('tasks',key);
   if(!t||t.archivedAt||t.status==='Done') return;
   if(t.status==='Waiting') {
-    dialog('Review follow-up',form('reset-plan',field('Follow-up date','date',t.date>=today()?t.date:fromToday(1),{type:'date',required:true})+
+    dialog(quodText("Review follow-up"),form('reset-plan',field(quodText("Follow-up date"),'date',t.date>=today()?t.date:fromToday(1),{type:'date',required:true})+
       txt('Follow up with '+(t.waiting||'the person you’re waiting on')+'.','muted'),'Set follow-up','',t.id));
     return;
   }
-  dialog('Plan a next action',form('reset-plan',field('Concrete next action','title',t.title,{required:true,placeholder:'Variable X · distribution plot'})+
-    pair(field('Work date','date',t.planDate>=today()?t.planDate:today(),{type:'date',required:true}),field('Start time','startTime',t.startTime||'',{type:'time'}))+
-    pair(select('Block type','planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t)),field('Planned minutes','minutes',t.minutes||45,{type:'number',min:1,max:720,required:true}))+
-    (haveGoalPlan(t)?'<details class="details-options"><summary>Goal setup</summary>'+goalFields(t,{open:taskKind(t)==='deep'})+'</details>':goalFields(t,{open:taskKind(t)==='deep'}))+
+  dialog(quodText("Plan a next action"),form('reset-plan',field(quodText("Concrete next action"),'title',t.title,{required:true,placeholder:'Variable X · distribution plot'})+
+    pair(field(quodText("Work date"),'date',t.planDate>=today()?t.planDate:today(),{type:'date',required:true}),field(quodText("Start time"),'startTime',t.startTime||'',{type:'time'}))+
+    pair(select(quodText("Block type"),'planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t)),field(quodText("Planned minutes"),'minutes',t.minutes||45,{type:'number',min:1,max:720,required:true}))+
+    (haveGoalPlan(t)?'<details class="details-options"><summary>'+e(quodText("Goal setup"))+'</summary>'+goalFields(t,{open:taskKind(t)==='deep'})+'</details>':goalFields(t,{open:taskKind(t)==='deep'}))+
     tick('primary','Make this the next step on that day',Boolean(t.primaryDay&&t.primaryDay===t.planDate))+
     (t.date?tick('moveDeadline','Also move the due date',false):'')+
-    '<div class="inline wrap-inline">'+button('Take off the daily plan','unplan',t.id,'ghost')+button('Get unstuck','friction',t.id,'ghost','leaf')+'</div>','Save plan','',t.id));
+    '<div class="inline wrap-inline">'+button(quodText("Take off the daily plan"),'unplan',t.id,'ghost')+button(quodText("Get unstuck"),'friction',t.id,'ghost','leaf')+'</div>','Save plan','',t.id));
   syncTaskGoal($('form',modal));
 }
 function rescheduleWork(t,data) {
-  if(!validDay(data.date)||data.date<today()) throw Error('Choose today or a future date.');
+  if(!validDay(data.date)||data.date<today()) throw Error(quodText("Choose today or a future date."));
   if(t.status==='Waiting'){t.date=data.date;touchTask(t);clearDecision(t);return;}
   const candidate={...t,title:data.title,planDate:data.date,startTime:data.startTime||'',updated:Date.now(),planKind:data.planKind,minutes:num(data.minutes),
     doneLooks:data.doneLooks,obstacle:data.obstacle,response:data.response};
@@ -114,9 +114,9 @@ function planQueue() {
   const due=state.tasks.filter(t=>!t.archivedAt&&t.status!=='Done'&&t.date===today()&&t.planDate!==today());
   const combined=[...new Map([...due,...review].map(t=>[t.id,t])).values()];
   if(!combined.length) return '';
-  return panel('Dates to review','<div>'+combined.slice(0,6).map(t=>listRow(t.title,txt(
-    t.status==='Waiting'?'Follow up · '+displayDate(t.date):t.date&&t.date<=today()?'Due date · '+displayDate(t.date):'Previous plan · '+displayDate(t.planDate)),button('Reset date','reset-plan',t.id,'secondary'))).join('')+'</div>',
-    {description:'Make a fresh plan for dates that need your attention.',action:combined.length>6?button('See tasks','page','tasks','ghost'):''});
+  return panel(quodText("Dates to review"),'<div>'+combined.slice(0,6).map(t=>listRow(t.title,txt(
+    t.status==='Waiting'?'Follow up · '+displayDate(t.date):t.date&&t.date<=today()?'Due date · '+displayDate(t.date):'Previous plan · '+displayDate(t.planDate)),button(quodText("Reset date"),'reset-plan',t.id,'secondary'))).join('')+'</div>',
+    {description:'Make a fresh plan for dates that need your attention.',action:combined.length>6?button(quodText("See tasks"),'page','tasks','ghost'):''});
 }
 
 const frictions=[
@@ -129,11 +129,11 @@ const frictions=[
 function frictionDialog(key) {
   const t=find('tasks',key);
   if(!t||t.archivedAt||t.status==='Done') return;
-  dialog('Friction check-in',form('friction',txt(t.title,'plan-question')+
+  dialog(quodText("Friction check-in"),form('friction',txt(t.title,'plan-question')+
     txt('It’s understandable if this feels hard to start. Pick a smaller step you could try for five minutes.','muted')+
-    select('What feels difficult?','frictionType',frictions.map(([value,label])=>[value,label]),'vague')+
-    field('Five-minute action','smallStep',hasText(t.response)?t.response:frictions[0][2],{required:true})+
-    select('Block type','planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t))+
+    select(quodText("What feels difficult?"),'frictionType',frictions.map(([value,label])=>[value,label]),'vague')+
+    field(quodText("Five-minute action"),'smallStep',hasText(t.response)?t.response:frictions[0][2],{required:true})+
+    select(quodText("Block type"),'planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t))+
     goalFields(t,{open:taskKind(t)==='deep'})+
     '<div class="inline wrap-inline">'+button('Reset the date','reset-plan',t.id,'ghost','calendar')+'</div>',
     'Save five-minute action','',t.id));
@@ -165,17 +165,17 @@ function estimateHint(tag,minutes,current) {
 }
 function taskPlanningFields(item) {
   const date=item.planDate??'';
-  return select('Block type','planKind',dayKinds,taskKind({...item,role:item.role||'Research'}))+
-    (state.reading.length?'<div data-block-paper hidden>'+select('Reference (optional)','paper',refs('reading'),item.paper)+'</div>':'')+
-    '<details class="details-options"><summary>Outcome and obstacles (optional)</summary>'+goalFields(item,{open:taskKind({...item,role:item.role||'Research'})==='deep'})+'</details>'+
-    '<details class="details-options"><summary>Planning and timing</summary><div class="form-grid">'+
-    pair(field('Planned work date','planDate',date,{type:'date'}),field('Planned start time','startTime',item.startTime,{type:'time'}))+
-    pair(field('Work tag','tag',item.tag,{placeholder:'Drafting or DataCleaning',maxLength:48}),field('Actual total minutes','actualMinutes',num(item.actualMinutes)||'',{type:'number',min:1,max:10080}))+
+  return select(quodText("Block type"),'planKind',dayKinds,taskKind({...item,role:item.role||'Research'}))+
+    (state.reading.length?'<div data-block-paper hidden>'+select(quodText("Reference (optional)"),'paper',refs('reading'),item.paper)+'</div>':'')+
+    '<details class="details-options"><summary>'+e(quodText("Outcome and obstacles (optional)"))+'</summary>'+goalFields(item,{open:taskKind({...item,role:item.role||'Research'})==='deep'})+'</details>'+
+    '<details class="details-options"><summary>'+e(quodText("Planning and timing"))+'</summary><div class="form-grid">'+
+    pair(field(quodText("Planned work date"),'planDate',date,{type:'date'}),field(quodText("Planned start time"),'startTime',item.startTime,{type:'time'}))+
+    pair(field(quodText("Work tag"),'tag',item.tag,{placeholder:'Drafting or DataCleaning',maxLength:48}),field(quodText("Actual total minutes"),'actualMinutes',num(item.actualMinutes)||'',{type:'number',min:1,max:10080}))+
     '<div data-estimate-hint>'+estimateHint(item.tag,item.minutes??45,item)+'</div></div></details>';
 }
 function taskSupportMeta(t,detail,showTime=false) {
   return ((showTime||t.planDate===today())&&t.startTime?badge(t.startTime,'neutral'):'')+
-    (t.primaryDay===today()&&t.status==='Next'?badge('Next step'):'')+
+    (t.primaryDay===today()&&t.status==='Next'?badge(quodText("Next step")):'')+
     (detail&&t.tag?badge('#'+t.tag.replace(/^#+/,''),'neutral'):'')+
     (t.obstacle?badge('If–then plan','neutral'):'');
 }
@@ -208,14 +208,14 @@ function chooseStartBlock(kind) {
     (choices.length?txt('Choose a block from Horizon to move it to Today and start the timer.','muted')+
       choices.map(t=>listRow(t.title,txt([t.minutes?workDuration(num(t.minutes)):'',
         t.planDate?'Planned for '+displayDate(t.planDate):'',taskProject(t)?.title,taskProjectSection(t)?.title].filter(Boolean).join(' · ')),
-        button('Start now','start-now',t.id,'secondary','play'))).join(''):
+        button(quodText("Start now"),'start-now',t.id,'secondary','play'))).join(''):
       empty('There are no available '+label+'s in Horizon.'))+
     '<div class="form-actions">'+cancel()+'</div>');
 }
 
 function startExisting(key,data) {
   const task=find('tasks',key), focus=state.focus;
-  if(!openAction(task)) throw Error('Choose an available action.');
+  if(!openAction(task)) throw Error(quodText("Choose an available action."));
   if(shieldOn()||state.support.incubation||researchLock&&!researchBlock(task)) return;
   if(state.support.park) return closeParkDialog();
   if(focus.status!=='idle'){
@@ -223,7 +223,7 @@ function startExisting(key,data) {
     go('focus');
     if(focus.mode==='focus'&&focus.taskId===key){
       if(focus.status==='paused') startTimer();
-    } else notify('Finish the current session before starting another block.');
+    } else notify(quodText("Finish the current session before starting another block."));
     return;
   }
   const day=today();
@@ -233,9 +233,9 @@ function startExisting(key,data) {
       doneLooks:data?.doneLooks??task.doneLooks,obstacle:data?.obstacle??task.obstacle,response:data?.response??task.response});
   } catch(error) {
     if(data) throw error;
-    dialog('Start this action',form('start-now',txt('Set up this action for Today.','muted')+
-      field('Concrete action','title',task.title,{required:true})+
-      field('Planned minutes','minutes',num(task.minutes)|| (researchBlock(task)?30:15),{type:'number',min:1,max:720,required:true})+
+    dialog(quodText("Start this action"),form('start-now',txt('Set up this action for Today.','muted')+
+      field(quodText("Concrete action"),'title',task.title,{required:true})+
+      field(quodText("Planned minutes"),'minutes',num(task.minutes)|| (researchBlock(task)?30:15),{type:'number',min:1,max:720,required:true})+
       (taskKind(task)==='deep'&&!haveGoalPlan(task)?goalFields(task):''),'Start now','',task.id));
     const editor=$('form',modal);
     if(!(error instanceof GoalPlanError&&showGoalError(editor,error))){
@@ -257,32 +257,32 @@ function returnOptions(reference, selected=''){
   const chosen=find('tasks',selected);
   const options=candidates.slice(0,18);
   if(chosen&&!options.includes(chosen)&&chosen.status==='Next') options.push(chosen);
-  return select('Existing action','reuse',[['','Schedule a new action'],...options.map(t=>[t.id,(t.planDate?displayDate(t.planDate)+' · ':'')+t.title])],selected);
+  return select(quodText("Existing action"),'reuse',[['','Schedule a new action'],...options.map(t=>[t.id,(t.planDate?displayDate(t.planDate)+' · ':'')+t.title])],selected);
 }
 function closeParkDialog() {
   const park=state.support.park;
   if(!park) return;
   const task=find('tasks',park.task);
   const project=task && taskProject(task);
-  dialog('Where should you pick up?', '<form class="form-grid" data-form="restart">'+
+  dialog(quodText("Where should you pick up?"), '<form class="form-grid" data-form="restart">'+
     (task?txt(task.title,'meta'):'')+
-    field('What should you try next?','next','',{placeholder:'Check where Lemma 3 uses flatness',maxLength:500})+
-    (state.projects.length&&!project?select('Project','project',[['','Session only'],...refs('projects').slice(1)],''):'')+
+    field(quodText("What should you try next?"),'next','',{placeholder:'Check where Lemma 3 uses flatness',maxLength:500})+
+    (state.projects.length&&!project?select(quodText("Project"),'project',[['','Session only'],...refs('projects').slice(1)],''):'')+
     (project?txt(project.title,'meta'):'')+
-    '<details><summary>Add a source link</summary>'+field('Source URL','url','',{type:'url',maxLength:2000})+'</details>'+
-    '<p role="alert" data-error hidden></p><div class="form-actions">'+button('Skip','skip-restart','','ghost')+
-    button('Schedule a return','schedule-park','','secondary')+submit('Save note')+'</div></form>',{locked:true});
+    '<details><summary>Add a source link</summary>'+field(quodText("Source URL"),'url','',{type:'url',maxLength:2000})+'</details>'+
+    '<p role="alert" data-error hidden></p><div class="form-actions">'+button(quodText("Skip"),'skip-restart','','ghost')+
+    button(quodText("Schedule a return"),'schedule-park','','secondary')+submit(quodText("Save note"))+'</div></form>',{locked:true});
 }
 function scheduleParkDialog(next='',url='',projectId='') {
   const park=state.support.park;
   if(!park) return;
   const task=find('tasks',park.task);
   const log=find('logs',park.id);
-  dialog('Research parking lot',form('parking','<input type="hidden" name="restartUrl" value="'+e(url)+'"><input type="hidden" name="restartProject" value="'+e(projectId)+'">'+txt('Before you close this session, leave one concrete action for your next workday.','muted')+
+  dialog(quodText("Research parking lot"),form('parking','<input type="hidden" name="restartUrl" value="'+e(url)+'"><input type="hidden" name="restartProject" value="'+e(projectId)+'">'+txt('Before you close this session, leave one concrete action for your next workday.','muted')+
     (task?txt(task.title,'plan-question'):'')+obstacleLine(task)+returnOptions(task)+
     txt('Reuse an action as written, or change the wording to create a new one.','meta')+
-    field('What will you do next?','next',next,{required:true,placeholder:'Open Table 2 and check the p-values'})+
-    pair(field('Return date','date',suggestedReturnDay(),{type:'date',required:true}),field('Return time','time',suggestedReturnTime(),{type:'time',required:true}))+
+    field(quodText("What will you do next?"),'next',next,{required:true,placeholder:'Open Table 2 and check the p-values'})+
+    pair(field(quodText("Return date"),'date',suggestedReturnDay(),{type:'date',required:true}),field(quodText("Return time"),'time',suggestedReturnTime(),{type:'time',required:true}))+
     field('Where or how will you return?','cue','',{placeholder:'At my desk, with the analysis notebook open'})+
     parkedGoalFields(task)+
     (task?.status==='Next'?tick('completeTask','Mark the current action complete',false):'')+
@@ -351,27 +351,27 @@ function updateBuffer() {
 }
 function researchRoomView() {
   const tasks=currentPlan().filter(focusableTask);
-  return '<div class="mode-frame"><header class="mode-heading"><span class="soft-icon">'+glyph('leaf',true)+'</span><div class="grow"><h1>Deep research</h1><p class="muted">Research and reading blocks with your timer.</p></div>'+button('Exit research mode','exit-research','','secondary','close')+'</header>'+
-    '<div class="stack">'+timerPanel(true)+panel('Research actions',tasks.length?tasks.map(t=>taskRow(t,true)).join(''):empty('Add a research action to give this block a next step.'),
-    {action:button('Add research task','research-add','','secondary','plus')})+'</div></div>';
+  return '<div class="mode-frame"><header class="mode-heading"><span class="soft-icon">'+glyph('leaf',true)+'</span><div class="grow"><h1>'+e(quodText("Deep research"))+'</h1><p class="muted">Research and reading blocks with your timer.</p></div>'+button(quodText("Exit research mode"),'exit-research','','secondary','close')+'</header>'+
+    '<div class="stack">'+timerPanel(true)+panel(quodText("Research actions"),tasks.length?tasks.map(t=>taskRow(t,true)).join(''):empty('Add a research action to give this block a next step.'),
+    {action:button(quodText("Add research task"),'research-add','','secondary','plus')})+'</div></div>';
 }
 function incubationDialog(){
   if(state.focus.status!=='idle') return notify('Close your current session before stepping away.');
   dialog('Step away from the problem',form('incubation',txt('Pick a short screen-free break. Walk without audio, stretch, or do a simple household task.','muted')+
-    pair(select('Minutes','minutes',[['15','15 minutes'],['20','20 minutes']],'15'),field('Question to revisit','question','',{placeholder:'What alternative would explain this result?'})),
+    pair(select(quodText("Minutes"),'minutes',[['15','15 minutes'],['20','20 minutes']],'15'),field('Question to revisit','question','',{placeholder:'What alternative would explain this result?'})),
     'Begin break'));
 }
 function incubationView(s) {
   return '<div class="mode-frame mode-centered"><section class="panel subtle mode-card"><span class="soft-icon">'+glyph('leaf',true)+'</span>'+
-    '<h1>Stepping away</h1><p class="muted">Try a short walk, stretching, or a simple task away from the screen.</p>'+
-    '<p class="timer-display" data-incubation aria-label="Time remaining">'+asClock(Math.max(0,Math.ceil((s.until-Date.now())/1000)))+'</p>'+
-    button('Return early','insight','','secondary')+'</section></div>';
+    '<h1>'+e(quodText("Stepping away"))+'</h1><p class="muted">Try a short walk, stretching, or a simple task away from the screen.</p>'+
+    '<p class="timer-display" data-incubation aria-label="'+e(quodText("Time remaining"))+'">'+asClock(Math.max(0,Math.ceil((s.until-Date.now())/1000)))+'</p>'+
+    button(quodText("Return early"),'insight','','secondary')+'</section></div>';
 }
 function insightDialog() {
   const s=state.support.incubation;
   if(!s) return;
-  dialog('Capture an insight',form('insight',txt('Did a new angle come to mind? You can also end the break here.','muted')+
-    txt(s.question,'plan-question')+area('What did you notice?','insight','','An alternative explanation, question, or next experiment'),
+  dialog(quodText("Capture an insight"),form('insight',txt('Did a new angle come to mind? You can also end the break here.','muted')+
+    txt(s.question,'plan-question')+area(quodText("What did you notice?"),'insight','','An alternative explanation, question, or next experiment'),
     'Return to workspace'),{locked:true});
 }
 
@@ -389,7 +389,7 @@ function recallDialog(item,previous=item.stage,fromForm=false) {
     txt('Answer briefly from memory. Write what you still need to verify if you’re unsure.','muted')+
     recallQuestions.map(([name,label])=>area(label,name,'','One or two sentences',true,2)).join('')+
     select('Link to a milestone','milestone',refs('milestones'),item.reviewMilestone||''),'Save synthesis');
-  dialog('Recall from memory',fromForm?content.replace('>Cancel</button>','>Back to reference</button>'):content);
+  dialog(quodText("Recall from memory"),fromForm?content.replace('>'+e(quodText("Cancel"))+'</button>','>'+e(quodText("Back to reference"))+'</button>'):content);
 }
 function acceptRecall(data) {
   if(!pendingRecall) throw Error('Open a paper to start recall.');
@@ -414,22 +414,22 @@ function reviewCandidates(milestone='') {
 }
 function reviewPanel(milestone='') {
   const papers=reviewCandidates(milestone).filter(r=>milestone||r.reviewDue<=today());
-  return papers.slice(0,6).map(r=>listRow(r.title,txt(r.reviewDue?'Review from '+displayDate(r.reviewDue):''),button('Recall','review-paper',r.id,'secondary','book'))).join('');
+  return papers.slice(0,6).map(r=>listRow(r.title,txt(r.reviewDue?'Review from '+displayDate(r.reviewDue):''),button(quodText("Recall"),'review-paper',r.id,'secondary','book'))).join('');
 }
 function reviewPaper(id) {
   const paper=find('reading',id);
   if(!paper||!find('notes',paper.recallNote)) return;
   document.body.classList.add('recall-mode');
-  dialog('Practice recall','<div class="form-grid">'+txt(paper.title,'plan-question')+
+  dialog(quodText("Practice recall"),'<div class="form-grid">'+txt(paper.title,'plan-question')+
     '<ol class="recall-list">'+recallQuestions.map(([,q])=>'<li>'+e(q)+'</li>').join('')+'</ol>'+
     area('Optional rough notes','practice','','Answer from memory before revealing your synthesis.')+
-    '<div class="form-actions">'+cancel()+button('Reveal synthesis','reveal-paper',id,'primary')+'</div></div>');
+    '<div class="form-actions">'+cancel()+button(quodText("Reveal synthesis"),'reveal-paper',id,'primary')+'</div></div>');
 }
 function revealPaper(id) {
   const paper=find('reading',id), note=find('notes',paper?.recallNote);
   if(!note) return;
-  dialog('Check your recall','<div class="form-grid">'+txt(paper.title,'plan-question')+txt(note.body,'format recall-answer')+
-    '<div class="form-actions">'+button('Review tomorrow','review-grade',frag(id,'again'),'secondary')+button('Remembered','review-grade',frag(id,'remembered'),'primary','check')+'</div></div>');
+  dialog(quodText("Check your recall"),'<div class="form-grid">'+txt(paper.title,'plan-question')+txt(note.body,'format recall-answer')+
+    '<div class="form-actions">'+button(quodText("Review tomorrow"),'review-grade',frag(id,'again'),'secondary')+button('Remembered','review-grade',frag(id,'remembered'),'primary','check')+'</div></div>');
 }
 function gradeRecall(value) {
   const [key,result]=split(value), paper=find('reading',key);
@@ -462,17 +462,17 @@ function inboxMarkup() {
   const inbox=saved.filter(note=>!note.archived);
   const archived=saved.filter(note=>note.archived);
   const rows=inbox.map(note=>listRow(note.title,txt([displayDate(note.date),note.minutes&&note.minutes+' min'].filter(Boolean).join(' · ')),
-    '<div class="inline wrap-inline">'+button('Plan','capture-plan',note.id,'ghost','calendar')+iconButton('Archive capture','check','archive-capture',note.id)+'</div>')).join('');
-  const archive=archived.length?'<details class="details-options compact"><summary>Archived captures</summary>'+
-    archived.map(note=>listRow(note.title,txt(find('tasks',note.task)?'Linked to '+find('tasks',note.task).title:''),button('Restore','unarchive-capture',note.id,'ghost'))).join('')+'</details>':'';
-  return panel('Quick capture inbox',(rows||empty('Ideas saved after hours appear here.'))+archive,{action:button('Capture an idea','quick-capture','','secondary','plus')});
+    '<div class="inline wrap-inline">'+button(quodText("Plan"),'capture-plan',note.id,'ghost','calendar')+iconButton(quodText("Archive capture"),'check','archive-capture',note.id)+'</div>')).join('');
+  const archive=archived.length?'<details class="details-options compact"><summary>'+e(quodText("Archived captures"))+'</summary>'+
+    archived.map(note=>listRow(note.title,txt(find('tasks',note.task)?'Linked to '+find('tasks',note.task).title:''),button(quodText("Restore"),'unarchive-capture',note.id,'ghost'))).join('')+'</details>':'';
+  return panel(quodText("Quick capture inbox"),(rows||empty('Ideas saved after hours appear here.'))+archive,{action:button(quodText("Capture an idea"),'quick-capture','','secondary','plus')});
 }
 function shieldView() {
   const park=state.support.park, incubation=state.support.incubation;
   return '<div class="mode-frame mode-centered"><section class="panel warm mode-card shield-card"><span class="soft-icon">'+glyph('moon',true)+'</span>'+
-    '<h1>Off the clock</h1><p class="muted">Leave an idea here and come back to it when you’re ready to work.</p>'+
-    '<form class="form-grid" data-form="capture">'+field('Quick capture','idea','',{placeholder:'A thought for later…',required:true,maxLength:1000})+
-    '<p class="error-text" data-error role="alert" hidden></p><div class="inline wrap-inline">'+submit('Save for later')+'</div></form>'+
+    '<h1>'+e(quodText("Off the clock"))+'</h1><p class="muted">Leave an idea here and come back to it when you’re ready to work.</p>'+
+    '<form class="form-grid" data-form="capture">'+field(quodText("Quick capture"),'idea','',{placeholder:'A thought for later…',required:true,maxLength:1000})+
+    '<p class="error-text" data-error role="alert" hidden></p><div class="inline wrap-inline">'+submit(quodText("Save for later"))+'</div></form>'+
     '<div class="inline wrap-inline shield-links">'+(park?button('Park my next step','open-park','','secondary'):incubation?button('Record break insight','insight','','secondary'):'')+
     button('Open workspace for 15 min','shield-open','','ghost')+'</div></section></div>';
 }
@@ -513,10 +513,10 @@ function updateCapturePreview(formElement){
 }
 function captureDialog() {
   if(viewMode!=='normal'){
-    dialog('Quick capture',form('capture',field('Idea for later','idea','',{required:true,maxLength:1000}),'Save for later'));
+    dialog(quodText("Quick capture"),form('capture',field(quodText("Idea for later"),'idea','',{required:true,maxLength:1000}),'Save for later'));
     return;
   }
-  dialog('Quick capture',form('fast-capture',field('Idea or action','idea','',{required:true,maxLength:1000,placeholder:'Check Lemma 3.2 tomorrow, 30 min'})+
+  dialog(quodText("Quick capture"),form('fast-capture',field(quodText("Idea or action"),'idea','',{required:true,maxLength:1000,placeholder:'Check Lemma 3.2 tomorrow, 30 min'})+
     '<p class="meta" data-capture-preview aria-live="polite"></p><label hidden><input type="checkbox" name="asTyped"> Keep exactly as typed in inbox</label>'+
     txt('Add a date to schedule a research block. Otherwise it goes to your capture inbox.','meta'),'Save'));
 }
@@ -529,26 +529,26 @@ function newRoomCode() {
 }
 let roomCodeDraft='';
 function roomView() {
-  return heading('Co-working room','Share a quiet space for writing or reading.')+
-    '<div class="grid grid-even">'+panel('Quiet company','<div id="room-controls">'+roomContent()+'</div>',{className:'subtle'})+
+  return heading(quodText("Co-working room"),'Share a quiet space for writing or reading.')+
+    '<div class="grid grid-even">'+panel(quodText("Quiet company"),'<div id="room-controls">'+roomContent()+'</div>',{className:'subtle'})+
     timerPanel()+'</div>';
 }
 function roomContent() {
   if(staticPilotHost) return txt('Live co-working uses the Quod companion server. Use quiet view for a solo focus session.','muted')+
-    '<div class="compact">'+button('Use quiet view','quiet','','secondary','timer')+'</div>';
+    '<div class="compact">'+button(quodText("Use quiet view"),'quiet','','secondary','timer')+'</div>';
   if(location.protocol==='file:') return txt('Open Quod through its companion server to share a room with a peer. The setup guide is in the bundle.','muted')+
-    '<div class="compact">'+button('Use quiet view','quiet','','secondary','timer')+'</div>';
+    '<div class="compact">'+button(quodText("Use quiet view"),'quiet','','secondary','timer')+'</div>';
   if(!room) return '<form class="form-grid" data-form="room-join">'+
     txt('Share an invite with a peer. The room shows anonymous presence dots.','muted')+
-    field('Room code','code',roomCodeDraft,{placeholder:'Enter a shared room code',required:true,maxLength:40})+
-    '<p class="error-text" data-error role="alert" hidden></p><div class="inline wrap-inline">'+submit('Join room')+button('Generate code','room-generate','','secondary')+'</div></form>';
+    field(quodText("Room code"),'code',roomCodeDraft,{placeholder:'Enter a shared room code',required:true,maxLength:40})+
+    '<p class="error-text" data-error role="alert" hidden></p><div class="inline wrap-inline">'+submit(quodText("Join room"))+button(quodText("Generate code"),'room-generate','','secondary')+'</div></form>';
   const others=room.connected?Math.max(0,room.count-1):0;
   return '<div class="form-grid">'+txt(room.code,'room-code')+
     '<div class="room-dots" aria-label="'+e(others+' peers present')+'"><span class="room-dot self" title="You"></span>'+
     Array.from({length:Math.min(20,others)},()=>'<span class="room-dot" aria-hidden="true"></span>').join('')+
     (others>20?'<span class="meta">+'+e(others-20)+'</span>':'')+'</div>'+
     '<p class="muted" role="status">'+(room.connected?(others?'Someone is quietly working alongside you.':'You’re the first one here.'):'Connection interrupted. Trying again…')+'</p>'+
-    '<div class="inline wrap-inline">'+button('Copy invite','room-copy','','secondary','link')+button('Leave room','room-leave','','ghost')+'</div></div>';
+    '<div class="inline wrap-inline">'+button(quodText("Copy invite"),'room-copy','','secondary','link')+button(quodText("Leave room"),'room-leave','','ghost')+'</div></div>';
 }
 function paintRoom() {
   const node=$('#room-controls',workspace);
@@ -737,13 +737,13 @@ async function supportSubmit(method, target, data) {
   } else if(method==='room-join') await joinRoom(lower(data.code));
   else if(method==='pilot-setup'){
     if(state.support.pilot) throw Error('This workspace already has a pilot.');
-    if(!validDay(data.start)||data.start<today()) throw Error('Choose today or a future date.');
+    if(!validDay(data.start)||data.start<today()) throw Error(quodText("Choose today or a future date."));
     addChapterPilot(state,data.start);
     weekStart=data.start;zoom='week';
     closeDialog();go('today');commit('The pilot week is ready.');
   } else if(method==='pilot-join'){
     if(state.support.pilot)throw Error('This workspace already has a pilot.');
-    if(!validDay(data.start)||data.start<today())throw Error('Choose today or a future date.');
+    if(!validDay(data.start)||data.start<today())throw Error(quodText("Choose today or a future date."));
     if(!data.chapter||!data.outcome)throw Error('Enter a chapter and one thing you want ready.');
     addPersonalPilot(state,data.start,data.chapter,data.outcome);
     weekStart=data.start;zoom='week';
@@ -800,9 +800,9 @@ const supportActions={
     if(!log) return;
     const task=find('tasks',log.task),planned=find('tasks',log.returnTask);
     if(planned&&!planned.archivedAt&&planned.status!=='Done') return resetPlanDialog(planned.id);
-    dialog('Plan next block',form('resume-block',
-      field('Next action','title',log.restartNote,{required:true,maxLength:500})+
-      pair(field('Work date','date',today(),{type:'date',min:today(),required:true}),field('Minutes','minutes',task?.minutes||30,{type:'number',min:1,max:720,required:true})),
+    dialog(quodText("Plan next block"),form('resume-block',
+      field(quodText("Next action"),'title',log.restartNote,{required:true,maxLength:500})+
+      pair(field(quodText("Work date"),'date',today(),{type:'date',min:today(),required:true}),field(quodText("Minutes"),'minutes',task?.minutes||30,{type:'number',min:1,max:720,required:true})),
       'Add to my plan','',log.id));
   },
   research:enterResearch,
@@ -895,7 +895,7 @@ function pilotSetup() {
   if(existing){weekStart=existing.start;zoom='week';go('today');return;}
   dialog('Add a one-week thesis pilot',form('pilot-setup',txt(pilotTitle,'plan-question')+
     txt('Add five workdays, two reading references, a draft, and a supervisor check-in to this workspace.','muted')+
-    field('First workday','start',shift(startOfWeek(),7),{type:'date',required:true}),'Add pilot week'));
+    field(quodText("First workday"),'start',shift(startOfWeek(),7),{type:'date',required:true}),'Add pilot week'));
 }
 function addPersonalPilot(target,start,title,outcome){
   const milestone=id();
@@ -914,7 +914,7 @@ function joinPilotDialog(){
   dialog('Start your one-week pilot',form('pilot-join',
     field('Chapter to work on','chapter','',{required:true,placeholder:'Chapter 2 · Methods'})+
     area('What will be ready by the end of the week?','outcome','','An outline with three claims, each linked to a source',true,2)+
-    field('First day','start',first,{type:'date',required:true}),
+    field(quodText("First day"),'start',first,{type:'date',required:true}),
     'Open my week plan'));
 }
 function pilotFeedbackLink(){
@@ -923,7 +923,7 @@ function pilotFeedbackLink(){
 function pilotReflectionDialog() {
   const pilot=state.support.pilot;
   if(!pilot) return;
-  dialog('Review the pilot',form('pilot-review',area('What made it easier to start or stop?','helped',pilot.review?.helped,'An interaction or a moment you want to repeat')+
+  dialog(quodText("Review the pilot"),form('pilot-review',area('What made it easier to start or stop?','helped',pilot.review?.helped,'An interaction or a moment you want to repeat')+
     area('What caused friction?','friction',pilot.review?.friction,'A step, prompt, or feature that got in the way')+
     field('What would you change next week?','change',pilot.review?.change,{placeholder:'Keep one useful feature and change one thing'}),'Save private review'));
 }
@@ -936,7 +936,7 @@ function pilotWeekInfo(start) {
   return panel(milestone?.title||pilotTitle,
     txt(milestone?.question,'plan-question')+txt(milestone?.details,'muted')+
     '<div class="inline wrap-inline compact">'+(done?badge(done+' '+(done===1?'action completed':'actions completed'),'neutral'):'')+
-    button('Review the pilot','pilot-review','','ghost','journal')+pilotFeedbackLink()+'</div>',
+    button(quodText("Review the pilot"),'pilot-review','','ghost','journal')+pilotFeedbackLink()+'</div>',
     {className:'subtle',action:milestone?edit('milestones',milestone):''});
 }
 function weekView(){
@@ -958,9 +958,9 @@ function weekView(){
       meeting.map(m=>listRow(m.title,txt(m.attendees),' '+edit('meetings',m),'<span class="soft-icon">'+glyph('people')+'</span>')).join('')+'</section>';
   }).join('');
   const intro=pilotWeekInfo(start);
-  return heading('Week plan',range,button('Go to today','zoom','day','secondary','sun'))+zoomButtons()+
-    '<div class="inline wrap-inline week-nav">'+button('Previous week','week-shift','-7','secondary')+
-    button('This week','week-current','','ghost')+button('Next week','week-shift','7','secondary')+button('Work hours settings','work-hours','','ghost')+
-    (pilot&&pilot.start!==start?button('Pilot week','pilot-week','','ghost','map'):'')+'</div>'+
+  return heading(quodText("Week plan"),range,button(quodText("Go to today"),'zoom','day','secondary','sun'))+zoomButtons()+
+    '<div class="inline wrap-inline week-nav">'+button(quodText("Previous week"),'week-shift','-7','secondary')+
+    button(quodText("This week"),'week-current','','ghost')+button(quodText("Next week"),'week-shift','7','secondary')+button(quodText("Work hours settings"),'work-hours','','ghost')+
+    (pilot&&pilot.start!==start?button(quodText("Pilot week"),'pilot-week','','ghost','map'):'')+'</div>'+
     (intro?'<div class="week-intro">'+intro+'</div>':'')+'<div class="week-grid">'+days+'</div>';
 }
