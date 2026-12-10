@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import assert from 'node:assert/strict';
+import {checkTimerSound} from './timer.browser.mjs';
 
 const root=resolve(import.meta.dirname,'..');
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webmanifest':'application/manifest+json'};
@@ -20,6 +21,7 @@ let browser;
 const errors=[];
 try {
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  await checkTimerSound(browser,origin);
   const context=await browser.newContext({timezoneId:'Europe/Paris',viewport:{width:1440,height:1040},serviceWorkers:'block'});
   const page=await context.newPage();
   page.setDefaultTimeout(10000);
