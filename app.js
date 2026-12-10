@@ -297,7 +297,7 @@ function dash() {
   if(zoom==='week') return weekView();
   if(zoom!=='day') return planningZoom();
   const tasks=currentPlan(), next=tasks.find(t=>t.status==='Next');
-  const budget=researchBudget(today()), planned=researchCommitmentFor(today()).committedMinutes;
+  const budget=researchBudget(today()), commitment=researchCommitmentFor(today()), planned=commitment.committedMinutes;
   const date=displayDate(today(),{weekday:'long',month:'long',day:'numeric'});
   const first=!state.tasks.length;
   const activeTimer=state.focus.status!=='idle';
@@ -315,7 +315,8 @@ function dash() {
     (done.length?'<details class="completed-today"><summary>'+done.length+' completed today</summary>'+done.map(t=>taskRow(t)).join('')+'</details>':'')+
     smartSuggestionsPanel()+resumeWorkPanel()+
     '<div class="today-links">'+button('All tasks','page','tasks','ghost','map')+button('Projects','page','projects','ghost','columns')+button('Close day','shutdown','','ghost','moon')+'</div></div>'+
-    '<aside class="today-side stack">'+panel('Research time','<div class="budget-top"><strong>'+e(workDuration(budget))+'</strong>'+button('Adjust','work-day',today(),'ghost')+'</div>'+
+    '<aside class="today-side stack">'+panel('Research time','<div class="budget-top"><div class="budget-remaining"><span class="meta">Remaining planned work</span><strong data-research-remaining>'+e(workDuration(Math.ceil(commitment.reservedMinutes)))+'</strong></div>'+button('Adjust budget','work-day',today(),'ghost')+'</div>'+
+      '<p class="meta">Daily budget: '+e(workDuration(budget))+'</p>'+
       '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Research time against budget" aria-valuetext="'+e(researchPlanSummary(tasks,budget))+'"></progress>'+txt(researchPlanSummary(tasks,budget),'meta')+
       txt(rest?'Marked as a rest day. You can still add work if you choose.':workBudgetExplanation(today()),'meta compact')+
       (over?txt('Your budget is a target, not a limit. You can keep this plan, add more work, or move tasks to another day.','meta compact'):'')+

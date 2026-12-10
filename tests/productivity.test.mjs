@@ -208,12 +208,12 @@ test('partial same-task effort reduces its remaining reservation without countin
   assert.equal(plan.remainingMinutes,0);
 });
 
-test('completed work consumes actual effort when logged and its estimate otherwise',()=>{
+test('completed work releases its reservation but preserves actual recorded effort',()=>{
   const tasks=[task('done','Finished proof',{planDate:today,status:'Done',minutes:120}),task('unlogged','Finished review',{planDate:today,status:'Done',minutes:30})];
   const logs=[{date:today,kind:'Focus',task:'done',minutes:45}];
-  assert.deepEqual(P.researchCommitment({today,tasks,logs}),{spentMinutes:45,reservedMinutes:30,committedMinutes:75});
-  assert.deepEqual(P.researchCommitment({today,tasks,logs:[]}),{spentMinutes:0,reservedMinutes:150,committedMinutes:150});
-  assert.deepEqual(P.researchCommitment({today,tasks,logs:[...logs,{date:today,kind:'Effort',minutes:15}]}),{spentMinutes:60,reservedMinutes:30,committedMinutes:90});
+  assert.deepEqual(P.researchCommitment({today,tasks,logs}),{spentMinutes:45,reservedMinutes:0,committedMinutes:45});
+  assert.deepEqual(P.researchCommitment({today,tasks,logs:[]}),{spentMinutes:0,reservedMinutes:0,committedMinutes:0});
+  assert.deepEqual(P.researchCommitment({today,tasks,logs:[...logs,{date:today,kind:'Effort',minutes:15}]}),{spentMinutes:60,reservedMinutes:0,committedMinutes:60});
 });
 
 test('manual daily totals replace logs, preserve pending work and make zero authoritative',()=>{
@@ -383,4 +383,39 @@ test('recorded research counts toward the target but explicit extra tasks retain
   assert.equal(plan.spentMinutes,330);
   assert.equal(plan.addedMinutes,60);
   assert.equal(plan.committedMinutes+plan.addedMinutes-plan.budgetMinutes,30);
+});
+
+test('checking and reopening a one-hour task releases and restores its remaining estimate without changing the budget',()=>{
+  const existing=task('existing','Existing research',{planDate:today,minutes:330});
+  const extra=task('extra','Write final proof',{planDate:today,minutes:60});
+  const tasks=[existing,extra],options={today,tasks,budgetMinutes:360};
+  assert.deepEqual(P.researchCommitment(options),{spentMinutes:0,reservedMinutes:390,committedMinutes:390});
+  extra.status='Done';
+  assert.deepEqual(P.researchCommitment(options),{spentMinutes:0,reservedMinutes:330,committedMinutes:330});
+  const logs=[{date:today,kind:'Task done',task:'extra'}];
+  assert.deepEqual(P.researchCommitment({...options,logs}),{spentMinutes:0,reservedMinutes:330,committedMinutes:330});
+  assert.equal(P.suggestDayPlan(options).remainingMinutes,30);
+  extra.status='Next';
+  assert.deepEqual(P.researchCommitment(options),{spentMinutes:0,reservedMinutes:390,committedMinutes:390});
+  assert.equal(options.budgetMinutes,360);
+});
+
+test('finishing a partly timed task removes only unworked reservation; reopening does not double count effort',()=>{
+  const t=task('hour','An hour of work',{planDate:today,minutes:60}),logs=[{date:today,kind:'Focus',task:'hour',seconds:1200,minutes:20}];
+  const options={today,tasks:[t],logs};
+  assert.deepEqual(P.researchCommitment(options),{spentMinutes:20,reservedMinutes:40,committedMinutes:60});
+  t.status='Done';
+  assert.deepEqual(P.researchCommitment(options),{spentMinutes:20,reservedMinutes:0,committedMinutes:20});
+  assert.deepEqual(P.researchCommitment({...options,dailyResearchMinutes:0}),{spentMinutes:0,reservedMinutes:0,committedMinutes:0});
+  t.status='Next';
+  assert.deepEqual(P.researchCommitment(options),{spentMinutes:20,reservedMinutes:40,committedMinutes:60});
+});
+
+test('finished timed tasks no longer block a future suggestion slot',()=>{
+  const tasks=[task('finished','Finished early',{planDate:today,startTime:'09:00',minutes:60,status:'Done'}),task('new','Next proof',{minutes:60})];
+  const plan=P.suggestDayPlan({today,tasks,budgetMinutes:60,workStart:'09:00',workEnd:'10:00'});
+  assert.equal(plan.plannedMinutes,0);
+  assert.equal(plan.suggestions.length,1);
+  assert.equal(plan.suggestions[0].taskId,'new');
+  assert.equal(plan.suggestions[0].startTime,'09:00');
 });
