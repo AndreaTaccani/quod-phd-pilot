@@ -370,10 +370,9 @@
     const attributionScale=hasManualTotal&&loggedMinutes>spentMinutes?spentMinutes/loggedMinutes:1;
     let reservedMinutes=0;
     for(const task of tasks) {
-      if(!task || task.example || task.archivedAt || task.planDate!==today || (task.role||'Research')!=='Research' || !['Next','Done'].includes(task.status)) continue;
+      if(!task || task.example || task.archivedAt || task.planDate!==today || (task.role||'Research')!=='Research' || task.status!=='Next') continue;
       const recorded=effortByTask.get(task.id)||0;
-      const reserved=task.status==='Next'?Math.max(0,positive(task.minutes)-recorded*attributionScale):
-        !hasManualTotal&&!recorded?positive(task.minutes):0;
+      const reserved=Math.max(0,positive(task.minutes)-recorded*attributionScale);
       reservedByTask.set(task.id,reserved);
       reservedMinutes+=reserved;
     }
@@ -382,7 +381,8 @@
   /**
    * Combine work already recorded today with the unfinished part of the day's
    * research reservations. A manual daily total replaces the logs, including zero.
-   * Completed tasks without logs reserve their estimate only without such a total.
+   * Completed tasks release all remaining reservations. Their estimates are not
+   * recorded effort; only existing logs or the manual daily total count as spent.
    */
   function researchCommitment(options={}) {
     const {spentMinutes,reservedMinutes,committedMinutes}=researchCommitmentDetails(options);
@@ -406,7 +406,7 @@
       const current=new Date(options.now);
       start=Math.max(start,Math.ceil((current.getHours()*60+current.getMinutes()+current.getSeconds()/60+current.getMilliseconds()/60000)/5)*5);
     }
-    const existing=tasks.filter(task=>task && !task.archivedAt && ['Next','Done'].includes(task.status) && task.planDate===today);
+    const existing=tasks.filter(task=>task && !task.archivedAt && task.status==='Next' && task.planDate===today);
     const planned=existing.filter(task=>(task.role||'Research')==='Research').reduce((sum,task)=>sum+positive(task.minutes),0);
     const commitment=researchCommitmentDetails({...options,today,tasks,logs});
     let remaining=Math.max(0,budget-commitment.committedMinutes), smallCount=existing.filter(task=>(task.role||'Research')!=='Research').length;
@@ -418,7 +418,7 @@
     // Un-timed reservations still consume space, so recommendations do not assume
     // that those tasks can overlap a meeting or each other.
     const unplacedTaskIds=[];
-    for(const task of existing.filter(item=>minuteOfDay(item.startTime)===null && item.status!=='Done')) {
+    for(const task of existing.filter(item=>minuteOfDay(item.startTime)===null)) {
       const duration=Math.ceil(commitment.reservedByTask.get(task.id)??positive(task.minutes)), slot=fitSlot(intervals,start,end,duration);
       if(slot!==null && duration) intervals.push([slot,slot+duration]);
       else if(duration) unplacedTaskIds.push(task.id);

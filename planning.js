@@ -143,7 +143,7 @@ function researchBudget(date,logs=workLogsByDay(),history=workHistory(logs)) {
   return suggestWork(day,history)?.minutes??Math.max(0,(state.workHours.target||defaultResearchBudget)-day.teaching);
 }
 function plannedResearchMinutes(tasks) {
-  return tasks.filter(researchBlock).reduce((total,task)=>total+num(task.minutes),0);
+  return tasks.filter(task=>openAction(task)&&researchBlock(task)).reduce((total,task)=>total+num(task.minutes),0);
 }
 function researchCommitmentFor(date) {
   return QuodProductivity.researchCommitment({today:date,tasks:state.tasks,logs:state.logs,dailyResearchMinutes:state.workHours.days[date]?.research});
@@ -152,8 +152,7 @@ function researchPlanSummary(tasks,budget,date=today()) {
   const commitment=researchCommitmentFor(date);
   const total=workDuration(Math.ceil(commitment.committedMinutes))+' of '+workDuration(budget)+' budget';
   const over=commitment.committedMinutes>budget?' · '+workDuration(Math.ceil(commitment.committedMinutes-budget))+' over budget':'';
-  const breakdown=commitment.spentMinutes?' · '+workDuration(Math.round(commitment.spentMinutes))+' recorded, '+workDuration(Math.round(commitment.reservedMinutes))+' reserved':'';
-  return total+over+breakdown;
+  return total+over+' · '+workDuration(Math.ceil(commitment.reservedMinutes))+' remaining planned, '+workDuration(Math.round(commitment.spentMinutes))+' recorded';
 }
 function workHoursPanel() {
   const logs=workLogsByDay(), day=workDay(today(),logs), suggestion=suggestWork(day,workHistory(logs));

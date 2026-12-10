@@ -132,6 +132,28 @@ try {
   await page.reload();
   await page.waitForFunction(()=>typeof state!=='undefined'&&state.tasks.length===2&&!checkingRecovery);
   assert.equal(await page.evaluate(()=>researchCommitmentFor(today()).committedMinutes),390);
+  // Checking off an unlogged hour releases it; recorded time stays recorded.
+  assert.equal(await page.locator('[data-research-remaining]').textContent(),'6 h 30 min');
+  const hourToggle=page.getByRole('button',{name:'Done: Write the final proof',exact:true});
+  await hourToggle.click();
+  await page.waitForFunction(()=>state.tasks.at(-1).status==='Done');
+  assert.equal(await page.locator('[data-research-remaining]').textContent(),'5 h 30 min');
+  assert.deepEqual(await page.evaluate(()=>researchCommitmentFor(today())),{spentMinutes:0,reservedMinutes:330,committedMinutes:330});
+  assert.equal(await page.evaluate(()=>state.workHours.days[today()].budget),360);
+  assert.doesNotMatch(await page.locator('.today-side').textContent(),/30 min over budget/);
+  await page.reload();
+  await page.waitForFunction(()=>typeof state!=='undefined'&&state.tasks.at(-1)?.status==='Done'&&!checkingRecovery);
+  assert.equal(await page.locator('[data-research-remaining]').textContent(),'5 h 30 min');
+  await page.locator('.completed-today>summary').click();
+  await hourToggle.click();
+  await page.waitForFunction(()=>state.tasks.at(-1).status==='Next');
+  assert.equal(await page.locator('[data-research-remaining]').textContent(),'6 h 30 min');
+  await page.evaluate(()=>{state.logs.push({id:id(),date:today(),kind:'Focus',title:'Recorded part of the proof',task:state.tasks.at(-1).id,role:'Research',seconds:1200,minutes:20});commit();});
+  assert.equal(await page.locator('[data-research-remaining]').textContent(),'6 h 10 min');
+  await hourToggle.click();
+  await page.waitForFunction(()=>state.tasks.at(-1).status==='Done');
+  assert.equal(await page.locator('[data-research-remaining]').textContent(),'5 h 30 min');
+  assert.deepEqual(await page.evaluate(()=>researchCommitmentFor(today())),{spentMinutes:20,reservedMinutes:330,committedMinutes:350});
   // Reading presets also retain the full original estimate rather than clipping.
   await page.evaluate(()=>{state.tasks=state.tasks.slice(0,1);state.tasks[0].minutes=350;state.reading=[{id:'source',title:'A paper',stage:'To skim'}];commit();actions['plan-reading']('source');});
   assert.match(await modal.locator('[data-quick-preview]').textContent(),/30 min/);

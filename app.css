@@ -223,3 +223,5 @@ dialog{scroll-padding-top:95px;scroll-padding-bottom:16px}
 @media(forced-colors:active){button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible{outline:3px solid Highlight;box-shadow:none}.nav-button.active,.chip-button.selected,.task-check[aria-pressed=true]{border:2px solid Highlight}.task-check{border-color:ButtonText}}
 
 .budget-notice{margin:0;padding:10px 12px;border-left:3px solid #98622b;background:#fbf4e9;color:#654319;border-radius:4px;font-size:.85rem;line-height:1.5;overflow-wrap:anywhere}
+
+.budget-remaining{display:grid;min-width:0;gap:3px}.budget-remaining>strong{font:2rem var(--serif);color:var(--green);overflow-wrap:anywhere}.budget-top{flex-wrap:wrap;align-items:flex-end}
