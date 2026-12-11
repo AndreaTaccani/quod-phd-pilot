@@ -47,7 +47,7 @@ try {
   await page.evaluate(()=>{pristineTimer('focus');state.support.park=null;commit();});
 
   // The Today form places both timing fields in the same row of Adjust details.
-  await quick.getByLabel('What will you work on?').fill('Read Kings-Sprang tomorrow at 4 pm for 45 minutes');
+  await quick.getByLabel('Add to your day').fill('Read Kings-Sprang tomorrow at 4 pm for 45 minutes');
   const timing=quick.locator('.quick-options .form-pair').filter({has:page.locator('[name="quickDue"]')});
   const plannedTime=timing.getByLabel('Planned start time (optional)',{exact:true});
   const dueDate=timing.getByLabel('Due date (optional)',{exact:true});
