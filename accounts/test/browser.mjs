@@ -1,0 +1,315 @@
+import {chromium} from 'playwright-core';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {randomUUID,createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+
+const owner=randomUUID(), other=randomUUID();
+const identities=new Map(), codes=new Map(), rows=new Map();
+const users=new Map([['first@example.test',{id:owner,password:'test-password',confirmed:true}],['second@example.test',{id:other,password:'test-password',confirmed:true}]]);
+const requests={signup:0,password:0,otp:0};
+const authUser=(email,record)=>({id:record.id,email,app_metadata:{},user_metadata:{},aud:'authenticated',created_at:new Date().toISOString(),email_confirmed_at:record.confirmed?new Date().toISOString():undefined});
+function sessionFor(email,record){
+  const user=authUser(email,record);
+  const encode=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
+  const token=[encode({alg:'HS256',typ:'JWT'}),encode({sub:user.id,exp:Math.floor(Date.now()/1000)+3600}),encode('local-test')].join('.');
+  identities.set(token,user);
+  return {access_token:token,refresh_token:randomUUID(),token_type:'bearer',expires_in:3600,user};
+}
+const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.jpg':'image/jpeg','.png':'image/png','.webmanifest':'application/manifest+json'};
+const server=createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,'http://localhost');
+    const parts=[];
+    for await(const part of req) parts.push(part);
+    const body=parts.length?JSON.parse(Buffer.concat(parts)):null;
+    function json(data,code=200){res.writeHead(code,{'Content-Type':'application/json'}).end(JSON.stringify(data));}
+    if(url.pathname==='/auth/v1/settings') return json({external:{google:false},disable_signup:false});
+    if(url.pathname==='/auth/v1/signup'){
+      requests.signup++;
+      if(body.email==='limited@example.test') return json({code:'over_email_send_rate_limit',msg:'Email limit reached'},429);
+      if(body.email==='unavailable@example.test') return json({code:'unexpected_failure',msg:'Signup is temporarily unavailable'},503);
+      if(!body.email?.includes('@')||body.password?.length<8) return json({code:'validation_failed',msg:'Invalid email or password'},422);
+      if(users.has(body.email)) return json({...authUser(body.email,users.get(body.email)),identities:[]});
+      const record={id:randomUUID(),password:body.password,confirmed:body.email==='immediate@example.test'};
+      users.set(body.email,record);
+      if(record.confirmed) return json(sessionFor(body.email,record));
+      assert.ok(body.code_challenge);
+      codes.set(body.email,{code:randomUUID(),challenge:body.code_challenge});
+      return json({...authUser(body.email,record),identities:[{id:record.id,provider:'email'}]});
+    }
+    if(url.pathname==='/auth/v1/otp'){
+      requests.otp++;
+      assert.ok(body.code_challenge);
+      if(!users.has(body.email)) users.set(body.email,{id:randomUUID(),password:'test-password',confirmed:true});
+      codes.set(body.email,{code:randomUUID(),challenge:body.code_challenge});return json({});
+    }
+    if(url.pathname==='/auth/v1/token'){
+      if(url.searchParams.get('grant_type')==='password'){
+        requests.password++;
+        const record=users.get(body.email);
+        if(!record||record.password!==body.password) return json({code:'invalid_credentials',msg:'Invalid login credentials'},400);
+        if(!record.confirmed) return json({code:'email_not_confirmed',msg:'Email not confirmed'},400);
+        return json(sessionFor(body.email,record));
+      }
+      const match=[...codes].find(([,v])=>v.code===body.auth_code);
+      if(!match||createHash('sha256').update(body.code_verifier||'').digest('base64url')!==match[1].challenge) return json({code:'flow_state_not_found',msg:'This confirmation link has expired'},400);
+      const [email]=match; codes.delete(email);
+      const record=users.get(email);record.confirmed=true;
+      return json(sessionFor(email,record));
+    }
+    if(url.pathname.startsWith('/auth/')||url.pathname.startsWith('/rest/')){
+      const user=identities.get(req.headers.authorization?.replace(/^Bearer /,''));
+      if(!user) return json({},401);
+      if(url.pathname==='/auth/v1/user') return json(user);
+      if(url.pathname==='/auth/v1/logout') return json({});
+      const row=rows.get(user.id);
+      if(req.method==='GET') return json(row?[row]:[]);
+      if(body.account_id!==user.id) return json({},403);
+      if((row?.revision||0)!==body.expected_revision) return json(null);
+      const next={revision:body.expected_revision+1,document:body.contents};
+      rows.set(user.id,next);return json(next.revision);
+    }
+    if(url.pathname==='/app.html'){
+      res.writeHead(308,{Location:'/app'+url.search}).end();return;
+    }
+    const file=resolve('dist','.'+(url.pathname==='/'?'/index.html':url.pathname==='/app'?'/app.html':url.pathname));
+    const data=await readFile(file);
+    res.writeHead(200,{'Content-Type':types[extname(file)]||'text/plain'}).end(data);
+  }catch{res.writeHead(404).end();}
+});
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+const origin='http://127.0.0.1:'+server.address().port;
+let browser;
+try{
+  execFileSync(process.execPath,['accounts/build.mjs'],{env:{...process.env,SUPABASE_URL:origin,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_localtest'}});
+  const executablePath=process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined);
+  browser=await chromium.launch({executablePath});
+  async function login(page,email){
+    await page.goto(origin+'/app.html?signin=1');
+    await page.getByLabel('Email address').fill(email);
+    await page.getByText('Send sign-in link',{exact:true}).click();
+    await page.getByText(/Check your inbox/).waitFor();
+    await page.goto(origin+'/app.html?code='+codes.get(email).code);
+    await page.locator('#account-menu').waitFor();
+    if(await page.locator('#account-dialog').isVisible()) await page.locator('#account-close').click();
+  }
+  const a=await browser.newContext(), b=await browser.newContext(), p=await a.newPage(), q=await b.newPage();
+  const errors=[];
+  for(const page of [p,q]) page.on('pageerror',e=>errors.push(e.message));
+  await login(p,'first@example.test');
+  const backup=await p.evaluate(()=>{const s=blank();s.projects.push({id:'paper',title:'Private paper'});s.milestones.push({id:'cloud-milestone',title:'Account milestone',project:'paper',status:'Planned'});return JSON.stringify(s);});
+  await p.locator('#account-menu').click();
+  await p.locator('#import-backup').click();
+  await p.locator('#modal input[type=file]').setInputFiles({name:'pilot.json',mimeType:'application/json',buffer:Buffer.from(backup)});
+  await p.locator('#modal button[type=submit]').click();
+  await p.locator('[data-action=restore-confirm]').click();
+  await p.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Saved to your account');
+  assert.equal(JSON.parse(rows.get(owner).document).projects[0].title,'Private paper');
+  await login(q,'first@example.test');
+  assert.equal(await q.evaluate(()=>state.projects[0].title),'Private paper');
+  await p.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await a.setOffline(true);
+  await p.reload();
+  await p.locator('#account-menu').waitFor();
+  await p.evaluate(()=>{state.projects[0].title='Offline research';commit();});
+  await q.evaluate(()=>{state.projects[0].title='New cloud research';commit();});
+  await q.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Saved to your account');
+  await a.setOffline(false);
+  await p.waitForFunction(()=>document.querySelector('#sync-status').textContent.includes('Another device'));
+  assert.equal(await p.evaluate(()=>state.projects[0].title),'Offline research');
+  assert.equal(JSON.parse(rows.get(owner).document).projects[0].title,'New cloud research');
+  await p.locator('#account-menu').click();
+  const file=p.waitForEvent('download');
+  await p.locator('#open-cloud').click();
+  const downloaded=await file;
+  assert.equal(JSON.parse(await readFile(await downloaded.path(),'utf8')).projects[0].title,'Offline research');
+  await p.waitForFunction(()=>typeof state!=='undefined' && state.projects[0]?.title==='New cloud research');
+  await a.setOffline(true);
+  await p.evaluate(()=>{state.projects[0].title='Second offline draft';commit();});
+  await p.reload();
+  await p.locator('#account-menu').waitFor();
+  assert.equal(await p.evaluate(()=>state.projects[0].title),'Second offline draft');
+  await a.setOffline(false);
+  await p.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Saved to your account');
+  assert.equal(JSON.parse(rows.get(owner).document).projects[0].title,'Second offline draft');
+  await q.reload();
+  await q.locator('#account-menu').waitFor();
+  assert.equal(await q.evaluate(()=>state.projects[0].title),'Second offline draft');
+  const duplicate=await a.newPage();
+  await duplicate.goto(origin+'/app');
+  await duplicate.getByText('Quod is open in another tab',{exact:true}).waitFor();
+  await duplicate.close();
+  await p.locator('#account-menu').click();
+  await p.locator('#sign-out').click();
+  await p.getByLabel('Email address').waitFor();
+  await login(p,'second@example.test');
+  assert.equal(await p.evaluate(()=>state.projects.length),0);
+
+  // Anonymous work must survive reload and account creation without entering a cloud account.
+  const guestContext=await browser.newContext(), guestPage=await guestContext.newPage();
+  guestPage.on('pageerror',e=>errors.push(e.message));
+  await guestPage.goto(origin+'/app');
+  await guestPage.waitForFunction(()=>window.quodAccount?.guest===true && typeof state!=='undefined' && !checkingRecovery);
+  assert.equal(await guestPage.locator('#account-gate').isVisible(),false);
+  assert.equal(await guestPage.evaluate(()=>state.projects.length),0);
+  await guestPage.evaluate(()=>{
+    state.projects.push({id:'paper',title:'Guest paper',sections:[{id:'guest-section',project:'paper',title:'Proof'}]});
+    state.milestones.push({id:'guest-milestone',title:'Finish proof',project:'paper',status:'Planned'});
+    state.tasks.push({id:'guest-task',title:'Check the induction step',project:'paper',section:'guest-section',milestone:'guest-milestone',role:'Research',status:'Next',minutes:30});
+    state.reading.push({id:'guest-reference',title:'Guest reference',stage:'Synthesized',reviewMilestone:'guest-milestone',recallNote:'guest-note',readLog:'guest-log'});
+    state.notes.push({id:'guest-note',title:'A useful argument',body:'The argument is local.',paper:'guest-reference',milestone:'guest-milestone'});
+    state.logs.push({id:'guest-log',title:'Guest reference',kind:'Reading',paper:'guest-reference',date:today(),created:Date.now()});
+    state.support.captures.push({id:'guest-idea',title:'A new idea',date:today(),created:Date.now(),archived:true,task:'guest-task'});
+    if(state.calendar) state.calendar.events.push({id:'guest-event',uid:'guest-event-uid',title:'Guest seminar',start:Date.now()+3600000,end:Date.now()+7200000,allDay:false,source:'import'});
+    commit();
+  });
+  await guestPage.reload();
+  await guestPage.waitForFunction(()=>window.quodAccount?.guest===true && typeof state!=='undefined' && !checkingRecovery);
+  assert.equal(await guestPage.evaluate(()=>state.projects[0].title),'Guest paper');
+  await guestPage.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  if(!await guestPage.evaluate(()=>!!navigator.serviceWorker.controller)) await guestPage.reload();
+  await guestPage.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await guestContext.setOffline(true);
+  await guestPage.reload();
+  await guestPage.waitForFunction(()=>window.quodAccount?.guest===true && typeof state!=='undefined' && !checkingRecovery);
+  assert.equal(await guestPage.evaluate(()=>state.projects[0].title),'Guest paper','Guest work must reopen offline');
+  await guestContext.setOffline(false);
+  await guestPage.locator('#account-menu').click();
+  const guestDownload=guestPage.waitForEvent('download');
+  await guestPage.locator('#account-export').click();
+  assert.equal(JSON.parse(await readFile(await (await guestDownload).path(),'utf8')).projects[0].title,'Guest paper');
+  await guestPage.locator('#guest-sign-in').click();
+  await guestPage.locator('#continue-guest').click();
+  assert.equal(await guestPage.evaluate(()=>state.projects[0].title),'Guest paper','Cancelling sign-in must return to the same guest workspace');
+  await guestPage.reload();
+  await guestPage.waitForFunction(()=>window.quodAccount?.guest===true && typeof state!=='undefined' && !checkingRecovery);
+  await guestPage.locator('#account-menu').click();
+  await guestPage.locator('#guest-sign-in').click();
+  await guestPage.locator('#toggle-signup').click();
+  const guestBefore=await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1'));
+  await guestPage.getByLabel('Email address').fill('signup@example.test');
+  await guestPage.locator('#email-form input[name=password]').fill('short');
+  const beforeValidation=requests.signup;
+  await guestPage.locator('#email-submit').click();
+  assert.equal(requests.signup,beforeValidation,'A short password must not reach signup');
+  await guestPage.getByLabel('Email address').fill('invalid-email');
+  await guestPage.locator('#email-form input[name=password]').fill('test-password');
+  await guestPage.locator('#email-submit').click();
+  assert.equal(requests.signup,beforeValidation,'An invalid email must not reach signup');
+  await guestPage.getByLabel('Email address').fill('signup@example.test');
+  await guestPage.locator('#email-submit').click();
+  await guestPage.getByText('Check your inbox to confirm your account. If you already have an account, sign in.',{exact:true}).waitFor();
+  assert.equal(await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1')),guestBefore,'Signup must keep the original guest workspace');
+  const newOwner=users.get('signup@example.test').id;
+  assert.equal(rows.has(newOwner),false,'Unconfirmed signup must not create cloud work');
+  await guestPage.goto(origin+'/app?code='+codes.get('signup@example.test').code);
+  await guestPage.waitForFunction(()=>window.quodAccount && !window.quodAccount.guest && typeof state!=='undefined');
+  await guestPage.locator('#guest-transfer').waitFor();
+  assert.equal(await guestPage.evaluate(()=>state.projects.length),0,'Confirmation must not silently import guest data');
+  await guestContext.setOffline(true);
+  await guestPage.locator('#import-guest').click();
+  await guestPage.waitForFunction(()=>state.projects.length===1 && document.querySelector('#import-guest').disabled===false);
+  assert.notEqual(await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1')),null,'The guest source must remain until cloud saving succeeds');
+  await guestPage.locator('#import-guest').click();
+  assert.equal(await guestPage.evaluate(()=>state.projects.length),1,'Retrying an offline transfer must not duplicate records');
+  await guestPage.reload();
+  await guestPage.waitForFunction(()=>typeof state!=='undefined' && state.projects[0]?.title==='Guest paper');
+  assert.notEqual(await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1')),null);
+  await guestContext.setOffline(false);
+  await guestPage.waitForFunction(()=>localStorage.getItem('quod.guest.v1')===null);
+  const imported=JSON.parse(rows.get(newOwner).document);
+  assert.equal(imported.projects[0].title,'Guest paper');
+  assert.equal(imported.tasks[0].project,imported.projects[0].id);
+  assert.equal(imported.tasks[0].section,imported.projects[0].sections[0].id);
+  assert.equal(imported.projects[0].sections[0].project,imported.projects[0].id);
+  assert.equal(imported.tasks[0].milestone,imported.milestones[0].id);
+  assert.equal(imported.reading[0].reviewMilestone,imported.milestones[0].id);
+  assert.equal(imported.reading[0].recallNote,imported.notes[0].id);
+  assert.equal(imported.reading[0].readLog,imported.logs[0].id);
+  assert.equal(imported.notes[0].paper,imported.reading[0].id);
+  assert.equal(imported.logs[0].paper,imported.reading[0].id);
+  assert.equal(imported.support.captures[0].title,'A new idea');
+  assert.equal(imported.support.captures[0].task,imported.tasks[0].id);
+  if(imported.calendar) assert.equal(imported.calendar.events[0].title,'Guest seminar');
+  assert.notEqual(imported.projects[0].id,'paper');
+  if(await guestPage.locator('#account-dialog').isVisible()) await guestPage.locator('#account-close').click();
+  await guestPage.locator('#account-menu').click();
+  await guestPage.locator('#sign-out').click();
+  await guestPage.getByLabel('Email address').waitFor();
+  await guestPage.getByLabel('Email address').fill('signup@example.test');
+  await guestPage.locator('#email-form input[name=password]').fill('wrong-password');
+  await guestPage.locator('#email-submit').click();
+  await guestPage.getByText('Invalid login credentials',{exact:true}).waitFor();
+  await guestPage.locator('#email-form input[name=password]').fill('test-password');
+  await guestPage.locator('#email-submit').click();
+  await guestPage.waitForFunction(()=>typeof state!=='undefined' && state.projects[0]?.title==='Guest paper');
+
+  // Duplicate signup and service failures keep local work and re-enable the form.
+  const failureContext=await browser.newContext(), failurePage=await failureContext.newPage();
+  failurePage.on('pageerror',e=>errors.push(e.message));
+  await failurePage.goto(origin+'/app');
+  await failurePage.waitForFunction(()=>window.quodAccount?.guest===true && typeof state!=='undefined' && !checkingRecovery);
+  await failurePage.evaluate(()=>{
+    state.projects.push({id:'paper',title:'Another guest project'});
+    state.tasks.push({id:'dangling-task',title:'Disconnected guest task',project:'missing-project',milestone:'cloud-milestone',role:'Research',status:'Next',minutes:30});
+    commit();
+  });
+  const failureGuest=await failurePage.evaluate(()=>localStorage.getItem('quod.guest.v1'));
+  await failurePage.locator('#account-menu').click();
+  await failurePage.locator('#guest-sign-in').click();
+  await failurePage.locator('#toggle-signup').click();
+  await failurePage.getByLabel('Email address').fill('first@example.test');
+  await failurePage.locator('#email-form input[name=password]').fill('test-password');
+  await failurePage.locator('#email-submit').click();
+  await failurePage.getByText('Check your inbox to confirm your account. If you already have an account, sign in.',{exact:true}).waitFor();
+  assert.equal(await failurePage.locator('#account-gate').isVisible(),true);
+  assert.equal(await failurePage.evaluate(()=>localStorage.getItem('quod.guest.v1')),failureGuest);
+  for(const [email,message] of [['limited@example.test','Too many requests. Wait before trying again.'],['unavailable@example.test','Signup is temporarily unavailable']]){
+    await failurePage.getByLabel('Email address').fill(email);
+    await failurePage.locator('#email-submit').click();
+    await failurePage.getByText(message,{exact:true}).waitFor();
+    assert.equal(await failurePage.locator('#email-submit').isEnabled(),true);
+    assert.equal(await failurePage.evaluate(()=>localStorage.getItem('quod.guest.v1')),failureGuest);
+  }
+  await failurePage.locator('#toggle-signup').click();
+  await failurePage.getByLabel('Email address').fill('first@example.test');
+  await failurePage.locator('#email-form input[name=password]').fill('test-password');
+  await failurePage.locator('#email-submit').click();
+  await failurePage.waitForFunction(()=>typeof state!=='undefined' && state.projects[0]?.title==='Second offline draft');
+  await failurePage.locator('#guest-transfer').waitFor();
+  const priorCloud=JSON.parse(rows.get(owner).document);
+  assert.equal(priorCloud.projects.length,1);
+  await failurePage.locator('#import-guest').click();
+  await failurePage.waitForFunction(()=>localStorage.getItem('quod.guest.v1')===null);
+  const merged=JSON.parse(rows.get(owner).document);
+  assert.equal(merged.projects.length,2);
+  assert.equal(merged.projects.find(project=>project.id==='paper').title,'Second offline draft','Guest import must not replace the existing account project');
+  assert.equal(merged.projects.find(project=>project.id!=='paper').title,'Another guest project');
+  assert.equal(merged.tasks.find(task=>task.title==='Disconnected guest task').project,'');
+  assert.equal(merged.tasks.find(task=>task.title==='Disconnected guest task').milestone,'','A dangling guest link must not attach to an account-only milestone');
+  assert.equal(merged.milestones.find(milestone=>milestone.id==='cloud-milestone').title,'Account milestone');
+  await failurePage.locator('#account-close').click();
+  await failurePage.locator('#account-menu').click();
+  await failurePage.locator('#sign-out').click();
+  await failurePage.getByLabel('Email address').waitFor();
+  await failurePage.locator('#continue-guest').click();
+  await failurePage.waitForFunction(()=>window.quodAccount?.guest===true && typeof state!=='undefined' && !checkingRecovery);
+  assert.equal(await failurePage.evaluate(()=>state.projects.length),0,'Signed-out account work must never appear in guest mode');
+
+  // Providers that issue a session at signup enter the account without an email callback.
+  const immediateContext=await browser.newContext(), immediatePage=await immediateContext.newPage();
+  immediatePage.on('pageerror',e=>errors.push(e.message));
+  await immediatePage.goto(origin+'/app?signin=1');
+  await immediatePage.locator('#toggle-signup').click();
+  await immediatePage.getByLabel('Email address').fill('immediate@example.test');
+  await immediatePage.locator('#email-form input[name=password]').fill('test-password');
+  await immediatePage.locator('#email-submit').click();
+  await immediatePage.waitForFunction(()=>window.quodAccount && !window.quodAccount.guest && typeof state!=='undefined');
+  assert.equal(await immediatePage.locator('#account-email').textContent(),'immediate@example.test');
+  assert.deepEqual(errors,[]);
+  console.log('Local auth fixture passed: guest persistence, explicit additive transfer with linked records, password signup/confirmation, immediate signup, duplicate accounts, validation/errors, existing workspace preservation, email links, backup import, cross-device saves, offline reload, conflict recovery, and account isolation. Real email delivery and production authentication were not exercised.');
+}finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

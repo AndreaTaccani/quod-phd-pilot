@@ -3,7 +3,7 @@
 let recoveryDb, lastRecoveryRaw, recoveryOptions=[], recoveryAvailable=false;
 let sampleIds;
 function workspaceHasWork(value) {
-  if(value.support.pilot||value.support.captures.length||value.rest.length||value.workHours.target||value.settings.name) return true;
+  if(value.calendar?.events?.length||value.support.pilot||value.support.captures.length||value.rest.length||value.workHours.target||value.settings.name) return true;
   if(!value.sample) return collections.some(key=>value[key].length);
   if(!sampleIds){
     const sample=makeSample();
@@ -65,7 +65,7 @@ async function getRecoveryOptions() {
       if(copy?.raw) found.push({...copy,label});
     }
     try{
-      for(const key of Object.keys(localStorage)){
+      for(const key of window.quodAccount?[]:Object.keys(localStorage)){
         if(!/^fieldnote\.phd\.v1(?:\.pilot\.\d{4}-\d{2}-\d{2})?$/.test(key)) continue;
         const raw=localStorage.getItem(key);
         if(raw) found.push({key,label:key.includes('.pilot.')?'Earlier pilot '+key.slice(-10):'Earlier Quod workspace on this site',raw});

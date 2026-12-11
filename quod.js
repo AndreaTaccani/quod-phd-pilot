@@ -38,30 +38,20 @@ function checkSlotFit(t) {
   const kind=taskKind(t);
   if(researchBlock(t)){
     if(!Number.isInteger(Number(t.minutes))||Number(t.minutes)<1) throw Error('Enter the number of minutes for this research or reading block.');
-    if(kind==='deep') checkGoalPlan(t);
+    if(Number(t.minutes)>720) throw Error('Choose a block of at most 12 hours.');
   } else if(kind!=='small') throw Error('Use a maintenance task for teaching, service, or personal work.');
-  else if(!num(t.minutes)||num(t.minutes)>smallLimit) throw Error('A maintenance task fits an action of '+smallLimit+' minutes or less.');
+  else if(!Number.isInteger(Number(t.minutes))||num(t.minutes)<1||num(t.minutes)>720) throw Error('Choose a duration between 1 and 720 minutes.');
 }
 function ensureSlot(t,date,skip=[]) {
   if(!date||!onBoard(t)) return;
   if(!validDay(date)||date<today()) throw Error('Choose today or a future work date.');
   checkSlotFit(t);
-  const scheduled=state.tasks.filter(other=>onBoard(other)&&other.planDate===date);
-  const remaining=scheduled.filter(other=>other.id!==t.id&&!skip.includes(other.id));
-  const label=date===today()?'Today':displayDate(date);
-  if(researchBlock(t)){
-    const budget=researchBudget(date), planned=plannedResearchMinutes(remaining);
-    const next=planned+num(t.minutes);
-    // Keep existing reservations editable when a learned estimate or teaching schedule changes.
-    if(next>budget&&next>plannedResearchMinutes(scheduled)){
-      throw Error(label+' has '+workDuration(Math.max(0,budget-planned))+' left in its '+workDuration(budget)+' research budget. Shorten the block, choose another date, or edit the budget in Work hours.');
-    }
-  } else if(remaining.filter(other=>!researchBlock(other)).length>=maintenanceLimit){
-    throw Error(label+' already has two maintenance tasks. Choose another date or keep this in Horizon.');
-  }
+  // Capacity is guidance; adding real work must not require changing settings.
+
 }
 function moveToDecision(t, reason, day=today()) {
   if(t.planDate) t.previousPlanDate=t.planDate;
+  if(reason==='carry') t.carryCount=(Number(t.carryCount)||0)+1;
   t.planDate='';t.primaryDay='';t.decisionReason=reason;t.decisionDay=day;
 }
 function clearDecision(t) {delete t.decisionReason;delete t.decisionDay;}
@@ -87,7 +77,7 @@ function refreshBoard(target) {
       const used=scheduled.get(t.planDate)||0;
       let issue='';
       if(t.status!=='Done'){try{checkSlotFit(t);}catch{issue='setup';}}
-      if(!issue&&!researchBlock(t)&&used>=maintenanceLimit&&t.status!=='Done') issue='capacity';
+      // Keep user plans even when they exceed the suggested number of small tasks.
       if(issue){moveToDecision(t,issue,day);changed=true;}
       else if(!researchBlock(t)) scheduled.set(t.planDate,used+1);
     }
@@ -255,7 +245,6 @@ async function quodSubmit(method,target,data){
       milestone:work.milestone,project:work.project,section:work.section,paper:work.paper,parent:work.id,pilotId:work.pilotId,fiveMinute:minutes===5,lastTouched:today(),
       date:work.date,reviewedDue:work.date<today()?work.date:'',details:'Starter for '+work.title};
     requireActionText(next.title);
-    if(taskKind(next)==='deep'&&data.date)checkGoalPlan(next);
     ensureSlot(next,next.planDate,[work.id]);
     archiveWork(work,'Replaced by a starter');
     state.tasks.push(next);
@@ -269,8 +258,8 @@ const quodActions={
     const pilot=state.support.pilot;
     const date=today();
     const milestone=kind!=='small'&&pilot&&date>=pilot.start&&date<=shift(pilot.start,6)?pilot.milestone:'';
-    const minutes=kind==='small'?15:defaultBlockMinutes(date,kind==='reading'?30:45);
-    editDialog('tasks','',{planKind:kind,planDate:date,role:kind==='small'?'Personal':'Research',minutes,milestone});
+    const minutes=kind==='small'?15:kind==='reading'?30:45;
+    quickTaskDialog({planKind:kind,planDate:date,role:kind==='small'?'Personal':'Research',minutes,milestone});
   },
   'decision-smaller':decisionSmaller,
   'decision-defer':decisionDefer,
@@ -286,6 +275,6 @@ const quodActions={
   }
 };
 const goalEvidence=[
-  {label:'Goals & effort',title:'Pair the outcome with an obstacle',finding:'Experiments on idealized positive fantasies found reduced energization in the conditions studied. Separate experiments on publicly acknowledged identity-related intentions found lower enactment under some conditions.',design:'Quod makes a small outcome, likely obstacle, and concrete response part of goal setup.',author:'Kappes & Oettingen (2011)',url:'https://doi.org/10.1016/j.jesp.2011.02.003',second:['Gollwitzer et al. (2009)','https://pubmed.ncbi.nlm.nih.gov/19389130/']},
-  {label:'Goal pursuit',title:'Make a concrete if–then plan',finding:'A meta-analysis of mental contrasting with implementation intentions included 21 studies and estimated a small-to-moderate effect on goal attainment. The authors reported possible publication bias.',design:'The goal form uses that sequence. The daily time budget and 21-day review are product choices.',author:'Wang et al. (2021)',url:'https://doi.org/10.3389/fpsyg.2021.565202'}
+  {label:'Goals & effort',title:'Pair the outcome with an obstacle',finding:'Experiments on idealized positive fantasies found reduced energization in the conditions studied. Separate experiments on publicly acknowledged identity-related intentions found lower enactment under some conditions.',design:'Quod offers optional prompts for a small outcome, likely obstacle, and concrete response.',author:'Kappes & Oettingen (2011)',url:'https://doi.org/10.1016/j.jesp.2011.02.003',second:['Gollwitzer et al. (2009)','https://pubmed.ncbi.nlm.nih.gov/19389130/']},
+  {label:'Goal pursuit',title:'Make a concrete if–then plan',finding:'A meta-analysis of mental contrasting with implementation intentions included 21 studies and estimated a small-to-moderate effect on goal attainment. The authors reported possible publication bias.',design:'The optional planning prompts use that sequence. The daily time budget and 21-day review are product choices.',author:'Wang et al. (2021)',url:'https://doi.org/10.3389/fpsyg.2021.565202'}
 ];
