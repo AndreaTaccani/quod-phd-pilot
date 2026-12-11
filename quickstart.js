@@ -24,21 +24,19 @@ function projectsHomeView() {
   return projectsView()+projectSuggestionsPanel();
 }
 
-function quickTaskForm({compact=false,preset={},showTiming=false}={}) {
+function quickTaskForm({compact=false,preset={}}={}) {
   const previewId='quick-preview-'+id();
-  const timing=pair(field('Due date (optional)','quickDue','',{type:'date'}),
-    field('Planned start time (optional)','quickStart','',{type:'time'}));
   const details=pair(select('When','quickWhen',[['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
     field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
     '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
     pair(select('Work type','quickKind',[['auto','Choose from the text'],['deep','Research'],['reading','Reading'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']],'auto'),
       select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto'))+
-    (showTiming?'':timing);
+    pair(field('Due date (optional)','quickDue','',{type:'date'}),
+      field('Planned start time (optional)','quickStart','',{type:'time'}));
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
     field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes',describedBy:previewId})+
     '<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div>'+
     '<p class="budget-notice" data-quick-budget role="status" hidden></p>'+
-    (showTiming?timing:'')+
     '<details class="details-options quick-options"><summary>Adjust details</summary><div class="form-grid">'+details+'</div></details>'+
     '<p class="error-text" data-error role="alert" hidden></p><div class="quick-actions">'+
     '<button class="btn primary" type="submit" value="add">Add task</button><button class="btn secondary" type="submit" value="start">'+glyph('play')+'Start now</button>'+
@@ -49,7 +47,7 @@ function quickTaskPanel(compact=false) {
 }
 function quickTaskDialog(preset={}) {
   if(viewMode!=='normal') return captureDialog();
-  dialog('Add task',quickTaskForm({preset,showTiming:true}));
+  dialog('Add task',quickTaskForm({preset}));
   updateQuickTaskPreview($('[data-form="quick-task"]',modal));
 }
 function quickTaskCandidate(target,data) {
