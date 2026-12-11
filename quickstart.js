@@ -24,18 +24,21 @@ function projectsHomeView() {
   return projectsView()+projectSuggestionsPanel();
 }
 
-function quickTaskForm({compact=false,preset={}}={}) {
+function quickTaskForm({compact=false,preset={},showTiming=false}={}) {
   const previewId='quick-preview-'+id();
+  const timing=pair(field('Due date (optional)','quickDue','',{type:'date'}),
+    field('Planned start time (optional)','quickStart','',{type:'time'}));
   const details=pair(select('When','quickWhen',[['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
     field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
     '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
     pair(select('Work type','quickKind',[['auto','Choose from the text'],['deep','Research'],['reading','Reading'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']],'auto'),
       select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto'))+
-    field('Due date (optional)','quickDue','',{type:'date'});
+    (showTiming?'':timing);
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
     field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes',describedBy:previewId})+
     '<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div>'+
     '<p class="budget-notice" data-quick-budget role="status" hidden></p>'+
+    (showTiming?timing:'')+
     '<details class="details-options quick-options"><summary>Adjust details</summary><div class="form-grid">'+details+'</div></details>'+
     '<p class="error-text" data-error role="alert" hidden></p><div class="quick-actions">'+
     '<button class="btn primary" type="submit" value="add">Add task</button><button class="btn secondary" type="submit" value="start">'+glyph('play')+'Start now</button>'+
@@ -46,7 +49,7 @@ function quickTaskPanel(compact=false) {
 }
 function quickTaskDialog(preset={}) {
   if(viewMode!=='normal') return captureDialog();
-  dialog('Add task',quickTaskForm({preset}));
+  dialog('Add task',quickTaskForm({preset,showTiming:true}));
   updateQuickTaskPreview($('[data-form="quick-task"]',modal));
 }
 function quickTaskCandidate(target,data) {
@@ -69,6 +72,7 @@ function quickTaskCandidate(target,data) {
   if(data.quickWhen==='later') candidate.planDate='';
   if(data.quickWhen==='date') candidate.planDate=data.quickDate;
   if(data.intent==='later') candidate.planDate='';
+  candidate.startTime=candidate.planDate?(data.quickStart||candidate.startTime):'';
   if(hasText(data.minutes)) candidate.minutes=Number(data.minutes);
   if(data.quickKind&&data.quickKind!=='auto') {
     candidate.role=['deep','reading'].includes(data.quickKind)?'Research':data.quickKind;
@@ -108,7 +112,9 @@ function quickBudgetMessage(candidate) {
     workDuration(Math.ceil(projected-budget))+' over budget. You can still add or start it.';
 }
 function quickTaskSummary(candidate) {
-  return [candidate.planDate?candidate.planDate===today()?'Today':displayDate(candidate.planDate):'Saved for later',
+  const workDate=candidate.planDate===today()?'Today':displayDate(candidate.planDate);
+  const schedule=candidate.planDate?workDate+(candidate.startTime?' at '+candidate.startTime:''):'Saved for later';
+  return [schedule,
     workDuration(candidate.minutes),candidate.planKind==='reading'?'Reading':candidate.role,
     find('projects',candidate.project)?.title,candidate.date?'Due '+displayDate(candidate.date):'',
     candidate.repeat&&candidate.repeat!=='None'?candidate.repeat:''].filter(Boolean).join(' · ');
@@ -116,6 +122,7 @@ function quickTaskSummary(candidate) {
 function updateQuickTaskPreview(target) {
   if(!target) return;
   target.elements.quickDate.disabled=target.elements.quickWhen.value!=='date';
+  target.elements.quickStart.disabled=target.elements.quickWhen.value==='later';
   const data=readForm(target), candidate=quickTaskCandidate(target,data);
   const preview=$('[data-quick-preview]',target);
   const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.join(' '):'');
@@ -238,6 +245,7 @@ async function quickstartSubmit(method,target,data) {
     requireActionText(candidate.title);
     if(candidate.title.length>1000) throw Error('Keep a task under 1,000 characters.');
     if(!Number.isInteger(candidate.minutes)||candidate.minutes<1||candidate.minutes>720) throw Error('Choose a duration between 1 and 720 minutes.');
+    if(candidate.startTime&&!validTime(candidate.startTime)) throw Error('Choose a valid planned start time.');
     if(data.intent==='start') {
       if(state.focus.status!=='idle') throw Error('A session is already running. Add this task to start it later.');
       if(state.support.park) return closeParkDialog(),true;

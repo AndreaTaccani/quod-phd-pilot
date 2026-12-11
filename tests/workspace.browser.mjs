@@ -50,15 +50,30 @@ try {
   await page.locator('h1').click();
   await page.keyboard.press('c');
   const modal=page.locator('#modal');
-  await modal.getByLabel('What will you work on?').fill('Read Kings–Sprang tomorrow for 45 minutes');
+  await modal.getByLabel('What will you work on?').fill('Read Kings-Sprang tomorrow at 4 pm for 45 minutes');
+  const plannedTime=modal.getByLabel('Planned start time (optional)',{exact:true});
+  const dueDate=modal.getByLabel('Due date (optional)',{exact:true});
+  assert.equal(await plannedTime.isVisible(),true);
+  assert.equal(await dueDate.isVisible(),true);
+  assert.match(await modal.locator('[data-quick-preview]').textContent(),/at 16:00/);
+  await plannedTime.fill('14:25');
+  await dueDate.fill('2026-12-10');
+  assert.match(await modal.locator('[data-quick-preview]').textContent(),/at 14:25.*Due/);
   assert.match(await modal.locator('[data-quick-preview]').textContent(),/45 min.*Reading/);
   assert.equal(await modal.getByRole('button',{name:'Start now',exact:true}).isEnabled(),false);
   await modal.getByRole('button',{name:'Add task',exact:true}).click();
-  let reading=await page.evaluate(()=>state.tasks.find(task=>task.title==='Read Kings–Sprang'));
+  await page.reload();
+  await page.waitForFunction(()=>typeof state!=='undefined'&&!checkingRecovery);
+  const reading=await page.evaluate(()=>state.tasks.find(task=>task.title==='Read Kings-Sprang'));
   assert.equal(reading.minutes,45);
   assert.equal(reading.planDate,'2026-12-08');
+  assert.equal(reading.startTime,'14:25');
+  assert.equal(reading.date,'2026-12-10');
   assert.equal(reading.planKind,'reading');
   assert.equal(reading.role,'Research');
+  const calendarEntries=await page.evaluate(taskId=>QuodCalendar.collectItems(state).filter(item=>item.recordId===taskId),reading.id);
+  assert.equal(calendarEntries.find(item=>item.kind==='Planned task').start,Date.parse('2026-12-08T14:25:00+01:00'));
+  assert.equal(calendarEntries.find(item=>item.kind==='Task deadline').startDate,'2026-12-10');
 
   // Explicit overrides beat parsing, including ten-minute buttons.
   await page.getByRole('button',{name:'Add task',exact:true}).first().click();
@@ -69,12 +84,14 @@ try {
   await modal.getByLabel('Work type',{exact:true}).selectOption('Teaching');
   await modal.getByLabel('When',{exact:true}).selectOption('date');
   await modal.getByLabel('Work date',{exact:true}).fill('2026-12-10');
+  await plannedTime.fill('09:30');
   await modal.getByRole('button',{name:'Save for later',exact:true}).click();
   const teaching=await page.evaluate(()=>state.tasks.find(task=>task.title==='Write an outline'));
   assert.equal(teaching.minutes,55);
   assert.equal(teaching.role,'Teaching');
   assert.equal(teaching.tag,'Teaching');
   assert.equal(teaching.planDate,'');
+  assert.equal(teaching.startTime,'');
   // Optional goal prompts never make a saved title-only task unstartable.
   await page.evaluate(()=>{editDialog('tasks',state.tasks[0].id);});
   await modal.getByLabel('Concrete action',{exact:true}).fill('Check the next step');
