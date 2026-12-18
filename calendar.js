@@ -258,6 +258,13 @@ globalThis.QuodCalendar=(()=>{
       add(task,'tasks',task.status==='Done'?'Completed task':'Planned task',task.planDate,task.startTime,task.minutes);
       if(task.status!=='Done'&&task.date&&task.date!==task.planDate) add(task,'tasks',task.status==='Waiting'?'Follow-up':'Task deadline',task.date);
     }
+    for(const project of workspace.projects||[]){
+      for(const row of project.verification?.rows||[]){
+        if(row.archived||!['due','meeting'].includes(row.kind)||row.status==='Completata') continue;
+        const key=encodeURIComponent(project.id)+'|'+encodeURIComponent(row.id);
+        add({id:key,title:project.title+' · '+row.title},'programma',row.kind==='meeting'?'Riunione':'Scadenza',row.date);
+      }
+    }
     for(const meeting of workspace.meetings||[]) add(meeting,'meetings','Meeting',meeting.date,meeting.startTime,meeting.minutes);
     for(const milestone of workspace.milestones||[]) if(milestone.status!=='Done') add(milestone,'milestones','Milestone',milestone.date);
     for(const entry of workspace.pipeline||[]) if(!['Published','Awarded','Closed'].includes(entry.status)) add(entry,'pipeline','Deadline',entry.date);
@@ -298,7 +305,7 @@ function calendarTime(item){
   return start+(item.end>item.start?'–'+new Date(item.end).toLocaleTimeString(undefined,options):'');
 }
 function calendarItemRow(item){
-  const action=item.source==='quod'?iconButton('Edit '+item.title,'edit','edit',frag(item.collection,item.recordId)):
+  const action=item.collection==='programma'?iconButton('Modifica '+item.title,'edit','pr-edit',item.recordId):item.source==='quod'?iconButton('Edit '+item.title,'edit','edit',frag(item.collection,item.recordId)):
     iconButton('Remove '+item.title+' from Quod','close','calendar-remove',item.id);
   return '<article class="calendar-event '+(item.source==='import'?'calendar-imported':'')+'"><p class="calendar-event-time">'+e(calendarTime(item))+'</p>'+
     '<h3>'+e(item.title)+'</h3>'+txt(item.kind||'Calendar event','meta')+(item.location?txt(item.location,'meta'):'')+action+'</article>';

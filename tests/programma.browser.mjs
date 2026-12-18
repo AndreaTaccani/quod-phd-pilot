@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+
+export async function checkProgramme(browser,origin){
+  const context=await browser.newContext({viewport:{width:1366,height:900},serviceWorkers:'block'});
+  try{
+    const page=await context.newPage();
+    page.setDefaultTimeout(9000);
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    const button=name=>page.getByRole('button',{name,exact:true});
+    const tap=name=>button(name).click();
+    const modal=page.getByRole('dialog');
+    const template={format:'quod-programme-1',projects:['Studio 1','Studio 2'].map((title,i)=>({
+      title,outcome:'Obiettivo',priority:'Alta',obstacle:'Controllo',primary:!i,
+      rows:i?[]:[{title:'Primo controllo',letter:'A',kind:'test',status:'Da verificare',priority:'Alta'}]
+    }))};
+    await page.goto(origin+'/app.html?view=programma');
+    await tap('Importa programma');
+    await modal.locator('input[type=file]').setInputFiles({name:'template.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(template))});
+    await tap('Anteprima');
+    await tap('Importa 2 progetti');
+    await tap('Primo controllo');
+    await modal.getByLabel('Stato',{exact:true}).selectOption('Dimostrato');
+    await tap('Salva');
+    await modal.getByText(/Indica la fonte/).waitFor();
+    await modal.getByLabel('Fonte o riferimento alla prova').fill('Appunti, §2');
+    await modal.getByLabel('Controllo della prova').fill('Verificati i passaggi 1 e 2');
+    await modal.getByRole('checkbox').check();
+    await tap('Salva');
+    await page.getByText('1 / 1 verificati').waitFor();
+    await page.reload();
+    await page.getByText('1 / 1 verificati').waitFor();
+    await tap('Riepilogo settimanale');
+    await page.getByRole('heading',{name:'Verifiche documentate nella settimana'}).waitFor();
+    await tap('Torna al progetto');
+    await tap('Primo controllo');
+    await modal.getByLabel('Stato',{exact:true}).selectOption('Lacuna aperta');
+    await tap('Salva');
+    await page.getByText('0 / 1 verificati').waitFor();
+    await tap('Riepilogo settimanale');
+    await page.getByRole('heading',{name:'Verifiche ritirate o superate'}).waitFor();
+    await tap('Torna al progetto');
+    await tap('Studio 2');
+    assert.equal(await button('Primo controllo').count(),0);
+    await tap('Studio 1');
+    await page.setViewportSize({width:375,height:812});
+    for(const section of ['Panoramica','Roadmap','Risultati','Manoscritti','Checklist','Bibliografia','Scadenze','Riunioni','Riepilogo settimanale']){
+      await tap(section);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile overflow in '+section);
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+}

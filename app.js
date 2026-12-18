@@ -20,11 +20,20 @@ const cvKinds = ['Talk','Paper accepted','Guest lecture','Award','Other CV item'
 const logKinds = ['Effort','Learning','Negative result','Reflection','Task done','Focus','Writing','Reading','Shutdown','Milestone done','Chapter cleared',...cvKinds];
 const pages = [
   ['WORKSPACE',[['today','Today','sun'],['tasks','All tasks','map'],['projects','Projects','columns'],['calendar','Calendar','calendar'],['roadmap','Roadmap','checklist'],['focus','Focus & writing','timer']]],
-  ['RESEARCH',[['reading','Library','book'],['pipeline','Academic pipeline','columns'],['advisor','Advisor meetings','people'],['log','Progress','journal']]],
+  ['RESEARCH',[['programma','Programma','compass'],['reading','Library','book'],['pipeline','Academic pipeline','columns'],['advisor','Advisor meetings','people'],['log','Progress','journal']]],
   ['SUPPORT',[['room','Co-working room','people'],['wellbeing','Wellbeing','leaf'],['settings','Settings & export','settings']]]
 ];
 const pageNames = Object.fromEntries(pages.flatMap(group => group[1].map(([key,label]) => [key,label])));
 const icons = {
+  star:'<path d="M12 2.8l2.8 6 6.6.9-4.8 4.7 1.2 6.6-5.8-3.1L6.2 21l1.2-6.6-4.8-4.7 6.6-.9Z"/>',
+  folder:'<path d="M2.5 6a2 2 0 012-2H10l2 3h7a2 2 0 012 2v9a2 2 0 01-2 2H4.5a2 2 0 01-2-2Z"/>',
+  paper:'<path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h6"/>',
+  compass:'<circle cx="12" cy="12" r="9.5"/><path d="m16.5 7.5-2.7 6.3-6.3 2.7 2.7-6.3z"/>',
+  upload:'<path d="M4 15v5h16v-5M12 15V3m-5 5 5-5 5 5"/>',
+  shield:'<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.5 12l2.4 2.5 4.8-5.3"/>',
+  archive:'<path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/>',
+  copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/>',
+  calc:'<path d="M18 5H6l7 7-7 7h12"/>',
   brand:'<circle cx="11.5" cy="11" r="6.7"/><path d="m13.2 13.1 5.6 6.1"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   map:'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15"/>',
@@ -150,6 +159,7 @@ function validated(data) {
   }
   const sectionIds=new Set();
   for(const project of records.projects){
+    if(project.verification!=null) Programma.validate(project.verification);
     if(project.sections==null) continue;
     if(!Array.isArray(project.sections)) throw Error('This backup contains invalid project sections. Choose another backup.');
     for(const section of project.sections){
@@ -204,7 +214,7 @@ function save(replace=false){
     notify(storageIssue);
   }
 }
-let active='today';
+let active=query.get('view')==='programma'?'programma':'today';
 let menuOpen=false;
 let quiet=false;
 let taskFilter={role:'All roles',stage:'All statuses'};
@@ -230,13 +240,16 @@ function notify(message) {
 function nav() {
   const primary=[['today','Today','sun'],['projects','Projects','columns'],['reading','Library','book'],['calendar','Calendar','calendar'],['log','Progress','journal']];
   const selected=primarySection(active);
-  return '<aside id="workspace-menu" class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">Room for your research</span></span></button><nav aria-label="Main navigation">'+
-    primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(name)+'</button>').join('')+
-    '</nav><details class="nav-more"><summary>More tools</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(name,'page',key,'nav-button',icon)).join('')+'</details>'+
-    '<div class="sidebar-settings">'+button('Settings & export','page','settings','nav-button','settings')+'</div>'+
-    '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+(stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup')+'</span></div></aside>';
+  const it=active==='programma';
+  const labels={today:'Oggi',projects:'Progetti',reading:'Biblioteca',calendar:'Calendario',log:'Progressi',focus:'Concentrazione',room:'Studio condiviso',wellbeing:'Benessere'};
+  return '<aside id="workspace-menu" class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">'+(it?'Spazio di ricerca':'Room for your research')+'</span></span></button><nav aria-label="Main navigation">'+
+    primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(it?labels[key]:name)+'</button>').join('')+
+    '</nav>'+Programma.navigation()+'<details class="nav-more"><summary>'+(it?'Altri strumenti':'More tools')+'</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(it?labels[key]:name,'page',key,'nav-button',icon)).join('')+'</details>'+
+    '<div class="sidebar-settings">'+button(it?'Impostazioni ed export':'Settings & export','page','settings','nav-button','settings')+'</div>'+
+    '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+(it?(stored?'Salvato sul dispositivo':'Crea una copia di sicurezza'):stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup')+'</span></div></aside>';
 }
 function header() {
+  if(active==='programma') return Programma.topbar();
   return '<header class="topbar"><div class="crumb"><button type="button" class="icon-btn menu-toggle" aria-label="Toggle menu" aria-controls="workspace-menu" aria-expanded="'+menuOpen+'" data-action="menu">'+glyph('menu')+'</button><strong>'+e(pageNames[active])+'</strong></div><div class="top-actions">'+button('Add task','quick-task','','primary','plus').replace('data-action="quick-task"', 'data-action="quick-task"'+(state.settings.captureShortcut!==false?' aria-keyshortcuts="C"':''))+'</div></header>';
 }
 function heading(title, subtitle, action='', kicker='') {
@@ -574,7 +587,7 @@ function settingsView() {
     '<div class="compact">'+button('Switch off now','shield-now','','secondary','moon')+'</div>')+panel('Offline & connections',txt('The downloaded HTML works offline. The web version is available offline after it loads and caches its files. Zotero sync and source links need a connection.','muted')+
     '<div class="compact">'+button('Zotero sync','zotero','','secondary','link')+'</div>')+'</div>';
 }
-const views={today:dash,calendar:calendarView,tasks:tasksView,projects:projectsHomeView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
+const views={programma:Programma.view,today:dash,calendar:calendarView,tasks:tasksView,projects:projectsHomeView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
 // Preserve the keyboard's position when a save replaces the workspace DOM.
 const mobileMenuMedia=matchMedia('(max-width: 690px)');
 function availableControl(node) {
@@ -626,6 +639,7 @@ function renderWorkspace() {
     clearTimeout(toastHandle);$('#toast').hidden=true;
   }
   viewMode=nextMode;
+  document.documentElement.lang=active==='programma'&&viewMode==='normal'?'it':'en';
   document.body.dataset.fieldnoteApp='true';
   const blockUntil=String(viewMode!=='shield'&&state.focus.status==='running'&&state.focus.mode==='focus'?state.focus.end:0);
   if(document.body.dataset.fieldnoteFocusUntil!==blockUntil) document.body.dataset.fieldnoteFocusUntil=blockUntil;
@@ -1127,13 +1141,14 @@ function markdownExport() {
   const sections=[['Projects','projects'],['Project sections','projectSections'],['Roadmap','milestones'],['Tasks','tasks'],['Reading queue','reading'],['Linked notes','notes'],['Academic pipeline','pipeline'],['Advisor meetings','meetings'],['Research log','logs'],['Drafts','drafts'],['Quick captures','captures']];
   const titleMap={project:'projects',section:'projectSections',milestone:'milestones',task:'tasks',paper:'reading',draft:'drafts'};
   const labels={details:'Notes',doneDate:'Completed',rest:'Rest',url:'URL',doi:'DOI'};
-  const ignored=new Set(['id','title','sections','created','updated','completion','spawned','spawnedFrom','readLog','cvEntry','bib','zotero','extracted','progress','next','cue']);
+  const ignored=new Set(['verification','id','title','sections','created','updated','completion','spawned','spawnedFrom','readLog','cvEntry','bib','zotero','extracted','progress','next','cue']);
   const lines=['# Quod workspace','', 'Exported '+today(), '', 'Weekly word goal · '+state.settings.goal,
     'Shutdown · '+state.settings.shutdown, 'Writing rest days · '+state.rest.join(', '), ''];
   for(const [title,collection] of sections) {
     lines.push('## '+title,'');
     for(const item of (collection==='captures'?state.support.captures:collectionItems(collection))){
       lines.push('### '+markdownLine(item.title),'');
+      if(collection==='projects'&&item.verification) lines.push(Programma.markdown(item));
       for(const [key,value] of Object.entries(item)) {
         if(ignored.has(key)||value===''||value===undefined||value===null||value===false||value===0) continue;
         const actual=titleMap[key]?find(titleMap[key],value)?.title||value:value;
@@ -1426,6 +1441,7 @@ async function handleSubmit(target) {
   const method=target.dataset.form;
   const data=readForm(target);
   if(target._submitIntent) data.intent=target._submitIntent;
+  if(method.startsWith('pr-')) return Programma.submitForm(method,target,data);
   if(await quickstartSubmit(method,target,data)) return;
   if(await calendarSubmit(method,target,data)) return;
   if(await quodSubmit(method,target,data)) return;
@@ -1588,6 +1604,7 @@ function quick() {
   dialog('Quick add','<div class="stats">'+choices.map(([label,name,icon])=>button(label,'new',name,'secondary',icon)).join('')+'</div>');
 }
 const actions={
+  ...Programma.actions,
   ...quodActions,
   ...supportActions,
   ...quickstartActions,
@@ -1676,7 +1693,8 @@ const actions={
   delete:value=>{
     const [collection,key]=split(value), item=find(collection,key);
     if(!item) return;
-    const message=collection==='projects'?'Delete '+item.title+' and its sections? Its milestones and actions will stay in your workspace.':
+    const message=collection==='projects'&&item.verification?'Delete '+item.title+' and its research programme, including its entire verification history? Its actions and milestones will remain.':
+      collection==='projects'?'Delete '+item.title+' and its sections? Its milestones and actions will stay in your workspace.':
       collection==='projectSections'?'Delete '+item.title+'? Its actions will stay in the project.':item.title+' will be removed from this workspace.';
     confirm('Delete '+fieldNames[collection][0]+'?',message,'delete-confirm',value,'Delete');
   },
@@ -1772,6 +1790,7 @@ document.addEventListener('keydown',event=>{
 document.addEventListener('change',event=>{
   const target=event.target;
   if(target.closest('[data-form="quick-task"]')) updateQuickTaskPreview(target.form);
+  Programma.change(target);
   supportChange(target);
   if(target.name==='role'&&target.value!=='Research'){
     const form=target.closest('form');
