@@ -1,0 +1,53 @@
+<section id="account-gate" class="account-gate" role="main" tabindex="-1" aria-labelledby="gate-heading">
+  <div class="account-card">
+    <a class="account-brand" href="./index.html">Quod</a>
+    <h1 id="gate-heading" tabindex="-1">Opening your workspace…</h1>
+    <p id="gate-message" role="status"></p>
+    <form id="email-form" hidden>
+      <button class="btn primary" type="button" id="google-login" hidden>Continue with Google</button>
+      <label class="field">Email address<input required type="email" name="email" autocomplete="email"></label>
+      <label class="field">Password<input type="password" name="password" autocomplete="current-password"></label>
+      <button id="email-submit" class="btn secondary" type="submit">Sign in with email</button>
+      <div class="login-links"><button class="btn ghost" type="button" id="toggle-signup">Create account</button>
+      <button class="btn ghost" id="email-link" type="submit" value="link">Send sign-in link</button></div>
+    </form>
+    <button type="button" class="btn ghost" id="continue-guest">Continue on this device</button>
+    <button type="button" class="btn secondary" id="retry-open" hidden>Try again</button>
+  </div>
+</section>
+<header class="account-bar" id="account-bar" hidden>
+  <span id="sync-status" role="status">Opening account</span>
+  <button class="btn ghost" id="review-guest" type="button" hidden>Review guest work</button>
+  <button class="btn secondary" id="account-menu" type="button">Account</button>
+</header>
+<dialog id="account-dialog" aria-labelledby="account-title">
+  <div class="account-body"><h2 id="account-title">Your account</h2>
+    <p id="account-email"></p><p id="account-detail" role="status"></p>
+    <div id="guest-account-actions" hidden>
+      <p>Your work is saved in this browser. Sign in to save it to an account and use it on your other devices.</p>
+      <button type="button" class="btn primary" id="guest-sign-in">Save across devices</button>
+    </div>
+    <section id="guest-transfer" hidden aria-labelledby="guest-transfer-title">
+      <h3 id="guest-transfer-title">Bring over your work from this device</h3>
+      <p id="guest-summary"></p>
+      <p>These items will be added to this account. The separate device copy is kept until the cloud save succeeds.</p>
+      <button type="button" class="btn primary" id="import-guest">Add this work to my account</button>
+      <button type="button" class="btn secondary" id="export-guest">Download device copy</button>
+      <p id="guest-transfer-status" role="status"></p>
+    </section>
+    <div id="conflict-actions" hidden>
+      <p id="version-message"></p>
+      <button type="button" class="btn secondary" id="open-cloud">Download this copy and open cloud version</button>
+    </div>
+    <details id="account-password"><summary>Set or change password</summary><form id="set-password"><label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label><button class="btn secondary">Save password</button><p id="password-status" role="status"></p></form></details>
+    <h3>Bring over your pilot workspace</h3>
+    <p>On the original device, open the <a href="https://andreataccani.github.io/quod-phd-pilot/app.html" target="_blank" rel="noopener">original pilot</a> and choose Settings &amp; export → JSON backup. Import that file here to review it before restoring.</p>
+    <div class="account-buttons">
+      <button class="btn secondary" id="import-backup" type="button">Import pilot backup</button>
+      <button class="btn secondary" id="account-export" type="button">Download current workspace</button>
+      <button class="btn secondary" id="sync-now" type="button">Sync now</button>
+      <button class="btn ghost" id="sign-out" type="button">Sign out</button>
+      <button class="btn primary" id="account-close" type="button">Done</button>
+    </div>
+  </div>
+</dialog>
