@@ -17,7 +17,109 @@ const Programma = (() => {
   const required=(s,max)=>str(s,max)&&!!s.trim();
   const unique=(list,key)=>new Set(list.map(x=>x[key])).size===list.length;
   const err=msg=>{throw Error(msg);};
+  // Legacy lists become interactive without writing to the account on load.
+  const taskLine=/^\s*([☐☑✓])\s+(.+?)\s*$/u;
+  function parts(x){
+    if(!['lemma','calc'].includes(x.kind))return [];
+    return (x.note||'').split(/\r?\n/).map(s=>s.match(taskLine)).filter(Boolean)
+      .map(m=>({text:m[2],done:m[1]!=='☐',status:proof[0]}));
+  }
+  const steps=x=>x.steps||parts(x);
+  function checkSteps(x){
+    if(x.steps===undefined)return;
+    const raw=parts(x);
+    if(!Array.isArray(x.steps)||raw.length!==x.steps.length||x.steps.some((s,i)=>
+      !s||s.text!==raw[i].text||typeof s.done!=='boolean'||!proof.includes(s.status)||
+      !['condition','review','source','memo'].every(k=>str(s[k]??''))||
+      (s.status==='Dimostrato'&&!verified(s))||(s.status==='Condizionale'&&!required(s.condition))))
+      err('Controlla i dati delle singole prove.');
+  }
+  function reconcile(old,row){
+    if(!old?.steps)return row;
+    const pool=steps(old).slice();
+    row.steps=parts(row).map(s=>{
+      const i=pool.findIndex(v=>v.text===s.text);
+      return i<0?s:pool.splice(i,1)[0];
+    });
+    return row;
+  }
+  function progress(list){
+    return list.filter(s=>s.done).length+' / '+list.length+' svolte · '+list.filter(verified).length+' dimostrate';
+  }
+  function stepList(p,x){
+    const list=steps(x);
+    const rest=x.note.split(/\r?\n/).filter(s=>!taskLine.test(s)).join('\n').trim();
+    return '<div class="pr-parts">'+list.map((s,i)=>{
+      if(filter&&filter!==s.status)return '';
+      const key=e(frag(p.id,x.id,i)),name=e(x.title+' · prova '+(i+1));
+      return '<div class="pr-part"><label><input type="checkbox" name="prDone" data-key="'+key+'" aria-label="Svolta · '+name+'"'+(s.done?' checked':'')+(x.archived?' disabled':'')+'><span>'+e(s.text)+'</span></label>'+
+        '<button type="button" class="pr-state" data-action="pr-step" data-value="'+key+'" aria-label="Stato · '+name+' · '+e(s.status)+'">'+badgeText(s.status,color(s))+glyph('chevron')+'</button>'+
+        txt([s.condition,s.review,s.memo].filter(Boolean).join(' · '),'pr-note')+'</div>';
+    }).join('')+'</div><details class="pr-guidance"><summary>Istruzioni e riferimenti</summary>'+txt(rest,'pr-note')+txt(x.source,'pr-note')+(x.url?external('Apri riferimento',x.url):'')+'</details>';
+  }
+  function getStep(key){
+    const {p,x}=locate(key),i=Number(split(key)[2]),s=steps(x)[i];
+    if(!s)err('Prova non disponibile.');
+    return {p,x,i,s};
+  }
+  function setStep(key,changes){
+    const {p,x,i,s}=getStep(key);
+    if(x.archived)err('Ripristina prima la scheda.');
+    const list=steps(x).slice();
+    list[i]={...s,...changes};
+    const saved=record({...x,steps:list},x,today());
+    const rows=p.verification.rows;
+    rows[rows.indexOf(x)]=saved;
+    p.updated=Date.now();
+    return saved;
+  }
+  function editStep(key){
+    const {x,i,s}=getStep(key);
+    const occurrence=steps(x).slice(0,i).filter(v=>v.text===s.text).length;
+    const trail=x.history.map(h=>({day:h.day,s:steps(h.snapshot).filter(v=>v.text===s.text)[occurrence]}))
+      .filter((h,j,a)=>h.s&&JSON.stringify(h.s)!==JSON.stringify(a[j-1]?.s)).reverse()
+      .map(h=>txt([formatted(h.day),h.s.done?'Svolta':'Da svolgere',h.s.status,h.s.condition,h.s.review,h.s.memo,h.s.source].filter(Boolean).join(' · '),'pr-history')).join('');
+    const body=txt(x.title,'pr-parent')+txt(s.text,'pr-note')+
+      '<details><summary>Cronologia della prova</summary>'+trail+'</details>';
+    if(x.archived)return show('Prova archiviata',body);
+    show('Prova '+(i+1),editor('step',body+tick('done','Svolta senza appunti',s.done)+
+      select('Stato','status',proof,s.status)+area('Nota o lacuna','memo',s.memo,'Primo passaggio da riprendere',false,2)+
+      area('Fonte o riferimento alla prova','source',s.source??x.source,'',false,2)+evidence(s),'Salva',key));
+  }
+  function saveStep(key,data){
+    const {s}=getStep(key),ok=data.status==='Dimostrato';
+    const changes={done:data.done==='on',status:data.status,memo:data.memo,source:data.source,
+      confirmed:ok&&data.confirmed==='on',review:ok?data.review:'',condition:data.status==='Condizionale'?data.condition:''};
+    if(ok&&!verified(changes))err('Indica la fonte, descrivi il controllo e conferma la verifica.');
+    if(ok&&verified(s)&&s.source!==changes.source&&s.review===changes.review)err('Aggiorna il controllo per la nuova fonte.');
+    if(changes.status==='Condizionale'&&!required(changes.condition))err('Indica le ipotesi che restano da verificare.');
+    setStep(key,changes);
+    closeDialog();
+    commit('Prova aggiornata.');
+  }
+  // Recover individual timelines from the immutable group snapshots.
+  function proofRows(x){
+    const timelines=new Map();
+    for(const h of x.history){
+      const v=h.snapshot,seen=new Set();
+      for(const s of steps(v)){
+        let key=s.text;
+        while(seen.has(key))key+=' ';
+        seen.add(key);
+        if(!timelines.has(key))timelines.set(key,[]);
+        const events=timelines.get(key);
+        const snapshot={...s,title:v.title+' · '+s.text,note:s.memo,kind:v.kind,priority:v.priority,archived:!!v.archived};
+        if(JSON.stringify(snapshot)!==JSON.stringify(events.at(-1)?.snapshot))
+          events.push({...h,snapshot});
+      }
+      for(const [key,events] of timelines)if(!seen.has(key)&&!events.at(-1).snapshot.archived)
+        events.push({...h,snapshot:{...events.at(-1).snapshot,archived:true}});
+    }
+    const children=Array.from(timelines.values(),history=>({...history.at(-1).snapshot,history}));
+    return children.length&&steps(x).length&&x.status===proof[0]?children:[x,...children];
+  }
   function checkRow(x) {
+    if(x)checkSteps(x);
     if(!x||!Object.hasOwn(names,x.kind)||!required(x.title,250)||!stages[x.kind].includes(x.status)||!priorities.includes(x.priority)
       ||!['note','source','review','condition','url','date','letter','needs'].every(k=>str(x[k]??''))
       ||(x.date&&!validDay(x.date))||(['due','meeting'].includes(x.kind)&&!validDay(x.date))
@@ -90,7 +192,7 @@ const Programma = (() => {
       'Registro fino al '+formatted(cutoff)+'. Le prove indicate come verificate richiedono un controllo manuale. Le attività completate non certificano risultati.',''];
     for(const p of [...projects].sort(order)){
       const v=p.verification,rows=[],checks=[],withdrawn=[],work=[];
-      for(const x of v.rows){
+      for(const x of v.rows.flatMap(proofRows)){
         const history=x.history.filter(h=>h.day<=cutoff);
         const snapshot=history.at(-1)?.snapshot;
         if(!snapshot) continue;
@@ -133,7 +235,7 @@ const Programma = (() => {
 
   function markdown(p){
     const v=p.verification,lines=['Priorità · '+v.priority,v.obstacle,v.rule,''];
-    for(const x of v.rows) lines.push('#### '+names[x.kind]+' · '+label(x)+(x.archived?' (archiviato)':''),...[x.status,x.priority,x.date,x.note,x.needs,x.source,x.condition,x.review,x.url].filter(Boolean),'');
+    for(const x of v.rows.flatMap(x=>[x,...steps(x).map(s=>({...s,kind:x.kind,title:s.text,note:s.memo,archived:x.archived}))])) lines.push('#### '+names[x.kind]+' · '+label(x)+(x.archived?' (archiviato)':''),...[x.status,x.done===true?'Svolta':x.done===false?'Da svolgere':'',x.priority,x.date,x.note,x.needs,x.source,x.condition,x.review,x.url].filter(Boolean),'');
     return lines.join('\n');
   }
   let selected='',tab='home',filter='',archive=false,week='',scope='all',preview=null;
@@ -178,18 +280,19 @@ const Programma = (() => {
     const type=x.kind==='test'?'<span class="pr-letter">'+e(x.letter)+'</span>':
       '<span class="pr-icon">'+glyph(({road:'map',lemma:'checklist',calc:'calc',paper:'paper',ref:'book',due:'calendar',meeting:'people',result:'journal'})[x.kind])+'</span>';
     const meta=[x.kind==='lemma'||x.kind==='calc'?names[x.kind]:'',dateText(x),detail?'Priorità '+x.priority.toLowerCase():''].filter(Boolean).join(' · ');
-    const extras=detail?txt(x.note,'pr-note')+txt(x.needs?'Dipende da '+x.needs:'','pr-note')+
+    const list=detail?steps(x):[];
+    const extras=list.length?stepList(p,x)+txt(x.condition||x.review,'pr-note'):detail?txt(x.note,'pr-note')+txt(x.needs?'Dipende da '+x.needs:'','pr-note')+
       txt(x.condition?'Ipotesi · '+x.condition:'','pr-note')+txt(x.source,'pr-note')+txt(x.review,'pr-note'):'';
     const info=frag(p.id,x.id);
     return '<article class="pr-item"><div class="pr-entry">'+type+'<div class="pr-copy"><button type="button" class="pr-title" data-action="pr-edit" data-value="'+e(info)+'">'+e(x.title)+'</button>'+
-      txt(meta,'pr-meta')+extras+(detail&&x.url?external('Apri riferimento',x.url):'')+'</div>'+
-      '<button class="pr-state" type="button" data-action="pr-edit" data-value="'+e(info)+'" aria-label="'+e('Stato di '+label(x)+' · '+x.status)+'">'+badgeText(x.archived?'Archiviato':x.status,color(x))+glyph('chevron')+'</button></div></article>';
+      txt(list.length?progress(list):meta,'pr-meta')+extras+(detail&&!list.length&&x.url?external('Apri riferimento',x.url):'')+'</div>'+
+      '<button class="pr-state" type="button" data-action="pr-edit" data-value="'+e(info)+'" aria-label="'+e('Stato di '+label(x)+' · '+x.status)+'">'+badgeText(x.archived?'Archiviato':(list.length?'Scheda · ':'')+x.status,color(x))+glyph('chevron')+'</button></div></article>';
   }
   function box(title,inner,right='',cls=''){
     return '<section class="pr-box '+cls+'"><header><h2>'+e(title)+'</h2>'+right+'</header>'+inner+'</section>';
   }
   function results(p){
-    const rows=live(p).filter(x=>math(x.kind));
+    const rows=live(p).filter(x=>math(x.kind)).flatMap(x=>steps(x).length&&x.status===proof[0]?steps(x):[x,...steps(x)]);
     return box('Stato delle prove','<div class="pr-totals">'+[
       ['Dimostrato','Dimostrati','ok'],['Condizionale','Condizionali','conditional'],['Lacuna aperta','Lacune aperte','gap'],['Da verificare','Da verificare','neutral']
     ].map(([status,text,theme])=>'<button data-action="pr-filter" data-value="'+status+'"><span class="pr-mark pr-'+theme+'"></span>'+text+'<b>'+rows.filter(x=>x.status===status).length+'</b></button>').join('')+'</div>');
@@ -213,12 +316,14 @@ const Programma = (() => {
     if(['due','meeting'].includes(tab)) rows.sort((a,b)=>tab==='due'?dateOrder(a,b):dateOrder(b,a));
     else if(tab==='road')rows.sort((a,b)=>Number(b.kind==='test')-Number(a.kind==='test')||(a.letter||'').localeCompare(b.letter||'')||byPriority(a,b));
     else rows.sort(byPriority);
-    const shown=rows.filter(x=>!filter||x.status===filter);
+    const all=rows.flatMap(steps);
+    const shown=rows.filter(x=>!filter||steps(x).some(s=>s.status===filter)||(x.status===filter&&(!steps(x).length||filter!==proof[0])));
     const states=[...new Set(kinds.flatMap(k=>stages[k]))];
     const add=tab==='check'?btn('Lemma','add','lemma','primary','plus')+btn('Calcolo','add','calc','secondary','plus'):
       (tab==='road'?btn('Test','add','test','secondary','plus'):'')+btn('Aggiungi '+names[tab].toLowerCase(),'add',tab,'primary','plus');
     return '<section class="pr-box"><header class="pr-tools"><h2>'+tabs[tab]+' <small>'+shown.length+'</small></h2>'+wrap(
       '<select aria-label="Filtra per stato" name="prStatus">'+options([['','Tutti gli stati'],...states],filter)+'</select>'+add)+'</header>'+
+      (all.length?'<div class="pr-progress"><strong>'+progress(all)+'</strong><span>Spunta le prove svolte senza appunti. Usa lo stato a destra per registrare la verifica matematica.</span></div>':'')+
       (tab==='result'?txt('Sono inclusi test, lemmi e calcoli. Per ogni prova registra il riferimento e il controllo svolto.','pr-caption'):'')+
       (shown.map(x=>line(p,x)).join('')||txt(archive?'Nessuna voce archiviata.':filter?'Nessuna voce con questo stato.':'Nessuna voce in questa sezione.','pr-empty'))+
       '<footer>'+btn(archive?'Torna alle voci attive':'Voci archiviate','archive','','ghost','archive')+'</footer></section>';
@@ -330,7 +435,7 @@ const Programma = (() => {
     if(x&&verified(x)&&verified(row)&&['title','note','needs','source','review','url'].some(k=>(x[k]||'')!==(row[k]||''))&&data.review===x.review)
       err('Il contenuto della prova è cambiato. Aggiorna anche il controllo svolto.');
     if(data.status!=='Condizionale')delete row.condition;
-    const saved=record(row,x,today());
+    const saved=record(reconcile(x,row),x,today());
     const rows=p.verification.rows;
     if(x)rows[rows.indexOf(x)]=saved;
     else rows.push(saved);
@@ -377,6 +482,8 @@ const Programma = (() => {
       selected=p.id;
       if(!key){tab='home';filter='';archive=false;}
       closeDialog();commit('Progetto salvato.');
+    }else if(method==='pr-step'){
+      saveStep(key,data);
     }else if(method==='pr-entry'){
       const {p,x}=locate(key);saveEntry(p,x,split(key)[2],data);
     }
@@ -388,7 +495,13 @@ const Programma = (() => {
     if(input.name==='prProject')navigate('home',input.value);
     if(input.name==='prWeek'&&validDay(input.value)&&input.value<=today()){week=startOfWeek(input.value);render();}
     if(input.name==='prScope'){scope=input.value;render();}
-    if(el?.dataset.form==='pr-entry'&&input.name==='status'&&$('[data-pr-proof]',el)){
+    if(input.name==='prDone'){
+      const key=input.dataset.key;
+      setStep(key,{done:input.checked});
+      commit();
+      Array.from(document.querySelectorAll('input[name=prDone]')).find(t=>t.dataset.key===key)?.focus({preventScroll:true});
+    }
+    if(['pr-step','pr-entry'].includes(el?.dataset.form)&&input.name==='status'&&$('[data-pr-proof]',el)){
       $('[data-pr-proof]',el).hidden=input.value!=='Dimostrato';
       $('[data-pr-condition]',el).hidden=input.value!=='Condizionale';
       el.elements.confirmed.checked=false;
@@ -401,6 +514,7 @@ const Programma = (() => {
     }
   }
   const actions={
+    'pr-step':editStep,
     'pr-open':()=>navigate(),
     'pr-project':pid=>navigate('home',pid),
     'pr-tab':k=>navigate(k),
@@ -417,6 +531,7 @@ const Programma = (() => {
       const rows=p.verification.rows;
       // Restoring an archived proof always requires a fresh check.
       const copy={...x,archived:!x.archived};
+      if(x.archived&&x.steps)copy.steps=x.steps.map(s=>verified(s)?{...s,status:proof[0],confirmed:false,review:''}:s);
       if(x.archived&&verified(x))Object.assign(copy,{status:proof[0],confirmed:false,review:''});
       rows[rows.indexOf(x)]=record(copy,x,today());
       p.updated=Date.now();closeDialog();commit(x.archived?'Voce ripristinata.':'Voce archiviata.');

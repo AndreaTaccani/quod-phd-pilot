@@ -62,3 +62,33 @@ test('Calendar links are project-scoped and do not export private meeting notes'
   assert.equal(events[0].collection,'programma');
   assert.doesNotMatch(JSON.stringify(events),/Private note/);
 });
+
+test('Per-proof practice and evidence are independent and survive backup and edits', async()=>{
+  const [p]=load([{...item,note:'☐ Alpha\n☐ Beta\n☐ Gamma\n\nRichiamo'}]);
+  const rows=p.verification.rows, key=p.id+'|'+rows[0].id+'|';
+  Object.assign(context,{find:()=>p,split:key=>key.split('|'),today:()=>day,commit(){},closeDialog(){},document:{querySelectorAll:()=>[]}});
+  const toggle=(index,checked)=>P.change({name:'prDone',dataset:{key:key+index},checked});
+  const save=(index,data)=>P.submitForm('pr-step',{dataset:{key:key+index}},data);
+  toggle(1,true);
+  assert.deepEqual(Array.from(rows[0].steps,s=>s.done),[false,true,false]);
+  assert.match(log(rows[0]),/Nessuna nuova verifica/);
+  await assert.rejects(save(0,{status:'Dimostrato',source:'A',review:'Controllo'}));
+  await assert.rejects(save(0,{status:'Condizionale'}));
+  await save(0,{status:'Condizionale',condition:'Ipotesi H'});
+  await save(2,{status:'Dimostrato',source:'Testo',review:'Passaggio finale',confirmed:'on'});
+  const checked=JSON.parse(JSON.stringify(p.verification));
+  P.validate(checked);
+  assert.match(log(rows[0]),/Ipotesi H/);
+  assert.match(log(rows[0]),/Gamma — Testo/);
+  assert.equal(rows[0].steps[2].done,false);
+  toggle(1,false);
+  assert.equal(rows[0].steps[2].status,'Dimostrato');
+  assert.equal(rows[0].steps[1].done,false);
+  assert.equal(rows[0].history.at(-2).snapshot.steps[1].done,true);
+  await P.submitForm('pr-entry',{dataset:{key:key+'lemma'}},{...item,note:'☐ Gamma\n☐ Nuova\n☐ Alpha'});
+  assert.deepEqual(Array.from(rows[0].steps,s=>s.status),['Dimostrato','Da verificare','Condizionale']);
+  await save(0,{status:'Lacuna aperta',memo:'Errore'});
+  assert.match(log(rows[0]),/Verifiche ritirate/);
+  assert.match(log(rows[0]),/Errore/);
+  assert.match(log(rows[0]),/Nessuna nuova verifica/);
+});
