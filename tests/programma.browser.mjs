@@ -43,6 +43,25 @@ export async function checkProgramme(browser,origin){
     await tap('Studio 2');
     assert.equal(await button('Primo controllo').count(),0);
     await tap('Studio 1');
+    await tap('Checklist');
+    await tap('Lemma');
+    await modal.getByLabel('Titolo',{exact:true}).fill('Gruppo');
+    await modal.getByLabel('Enunciato e dettagli').fill('☐ Alfa\n☐ Beta\n☐ Gamma');
+    await tap('Salva');
+    const box=n=>page.getByRole('checkbox',{name:'Svolta · Gruppo · prova '+n});
+    await box(2).check();
+    await tap('Stato · Gruppo · prova 1 · Da verificare');
+    await modal.getByLabel('Stato',{exact:true}).selectOption('Condizionale');
+    await modal.getByLabel('Ipotesi ancora necessarie').fill('Ipotesi H');
+    await tap('Salva');
+    await page.reload();
+    await tap('Checklist');
+    await button('Stato · Gruppo · prova 1 · Condizionale').waitFor();
+    assert.equal(await box(1).isChecked(),false);
+    assert.equal(await box(2).isChecked(),true);
+    await page.getByLabel('Filtra per stato').selectOption('Condizionale');
+    assert.equal(await page.getByRole('checkbox',{name:/Svolta · Gruppo/}).count(),1);
+    await page.getByLabel('Filtra per stato').selectOption('');
     await page.setViewportSize({width:375,height:812});
     for(const section of ['Panoramica','Roadmap','Risultati','Manoscritti','Checklist','Bibliografia','Scadenze','Riunioni','Riepilogo settimanale']){
       await tap(section);
