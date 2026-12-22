@@ -125,3 +125,8 @@
  .pr-part .pr-state{margin:0 0 0 32px}
  .pr-progress{margin:10px 14px}
 }
+
+.pr-move{display:grid;flex:0 0 34px;gap:3px}
+.pr-move .icon-btn{width:34px;height:34px;font-size:1.2rem;line-height:1;color:#214638;background:#edf3ee}
+.pr-move .icon-btn:hover:enabled{background:#d9e8dd}
+.pr-move .icon-btn:disabled{opacity:.35;cursor:default}

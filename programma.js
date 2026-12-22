@@ -116,7 +116,8 @@ const Programma = (() => {
         events.push({...h,snapshot:{...events.at(-1).snapshot,archived:true}});
     }
     const children=Array.from(timelines.values(),history=>({...history.at(-1).snapshot,history}));
-    return children.length&&steps(x).length&&x.status===proof[0]?children:[x,...children];
+    // Keep parent evidence even when its current status is neutral.
+    return [x,...children];
   }
   function checkRow(x) {
     if(x)checkSteps(x);
@@ -192,11 +193,14 @@ const Programma = (() => {
       'Registro fino al '+formatted(cutoff)+'. Le prove indicate come verificate richiedono un controllo manuale. Le attività completate non certificano risultati.',''];
     for(const p of [...projects].sort(order)){
       const v=p.verification,rows=[],checks=[],withdrawn=[],work=[];
-      for(const x of v.rows.flatMap(proofRows)){
+      for(const parent of v.rows)for(const x of proofRows(parent)){
         const history=x.history.filter(h=>h.day<=cutoff);
         const snapshot=history.at(-1)?.snapshot;
         if(!snapshot) continue;
-        if(!snapshot.archived) rows.push(snapshot);
+        // A neutral checklist parent is a container, not another pending proof.
+        // Evaluate this at the report cutoff, but still process the parent's history.
+        const neutralParent=x===parent&&snapshot.status===proof[0]&&steps(snapshot).length>0;
+        if(!snapshot.archived&&!neutralParent) rows.push(snapshot);
         const events=history.filter(h=>h.day>=start&&!h.baseline);
         if(!events.length) continue;
         const prior=history.filter(h=>h.day<start||h.baseline).at(-1)?.snapshot;
@@ -207,7 +211,9 @@ const Programma = (() => {
           else checks.push(formatted(changed.at(-1).day)+' · '+summaryLine(snapshot)+' · '+snapshot.review);
         }else if((verified(prior)&&!prior.archived||changed.length)&&(!verified(snapshot)||snapshot.archived)){
           withdrawn.push(label(snapshot)+' · '+(snapshot.archived?'archiviato':snapshot.status));
-        }else work.push(label(snapshot)+' · '+(snapshot.archived?'archiviato':snapshot.status));
+        }else if(!neutralParent||(prior&&prior.status!==proof[0])||events.some(h=>h.snapshot.status!==proof[0])){
+          work.push(label(snapshot)+' · '+(snapshot.archived?'archiviato':snapshot.status));
+        }
       }
       out.push('## '+p.title+(v.primary?' · principale':''),'');
       if(!rows.length&&!work.length&&!withdrawn.length)out.push('Nessuna voce attiva registrata per il periodo.','');
@@ -276,7 +282,35 @@ const Programma = (() => {
       '<h1 tabindex="-1">'+e(p.title)+'</h1>'+txt(p.outcome,'pr-goal')+'</div>'+pen('Modifica progetto','settings')+'</div>'+
       '<div class="pr-switch">'+select('Progetto','prProject',list().map(q=>[q.id,q.title]),p.id)+'</div>';
   }
-  function line(p,x,detail=true){
+  function roadButtons(x,first,last){
+    const arrow=(direction,label,disabled,symbol)=>
+      '<button type="button" class="icon-btn" data-action="pr-'+direction+'" data-value="'+e(x.id)+'" title="'+label+'" aria-label="'+label+' · '+e(x.title)+'"'+(disabled?' disabled':'')+'><span aria-hidden="true">'+symbol+'</span></button>';
+    return '<div class="pr-move">'+arrow('up','Sposta su',first,'↑')+arrow('down','Sposta giù',last,'↓')+'</div>';
+  }
+  function orderedRoads(p){
+    const roads=live(p).filter(x=>x.kind==='road');
+    return p.verification.manualRoadOrder?roads:roads.sort(byPriority);
+  }
+  function moveRoad(id,delta){
+    const p=current();
+    if(!p||tab!=='road'||archive)return;
+    const roads=orderedRoads(p);
+    const visible=roads.filter(x=>!filter||x.status===filter);
+    const i=visible.findIndex(x=>x.id===id);
+    if(i<0||!visible[i+delta])return;
+    const a=roads.indexOf(visible[i]),b=roads.indexOf(visible[i+delta]);
+    [roads[a],roads[b]]=[roads[b],roads[a]];
+    // Only replace active milestone slots. Leave tests and archived rows in place.
+    let index=0;
+    const v=p.verification;
+    v.rows=v.rows.map(x=>!x.archived&&x.kind==='road'?roads[index++]:x);
+    v.manualRoadOrder=true;
+    p.updated=Date.now();
+    commit('Tappa spostata.');
+    const buttons=[...workspace.querySelectorAll('.pr-move button:enabled')].filter(el=>el.dataset.value===id);
+    (buttons.find(el=>el.dataset.action===(delta<0?'pr-up':'pr-down'))||buttons[0])?.focus();
+  }
+  function line(p,x,detail=true,controls=''){
     const type=x.kind==='test'?'<span class="pr-letter">'+e(x.letter)+'</span>':
       '<span class="pr-icon">'+glyph(({road:'map',lemma:'checklist',calc:'calc',paper:'paper',ref:'book',due:'calendar',meeting:'people',result:'journal'})[x.kind])+'</span>';
     const meta=[x.kind==='lemma'||x.kind==='calc'?names[x.kind]:'',dateText(x),detail?'Priorità '+x.priority.toLowerCase():''].filter(Boolean).join(' · ');
@@ -284,7 +318,7 @@ const Programma = (() => {
     const extras=list.length?stepList(p,x)+txt(x.condition||x.review,'pr-note'):detail?txt(x.note,'pr-note')+txt(x.needs?'Dipende da '+x.needs:'','pr-note')+
       txt(x.condition?'Ipotesi · '+x.condition:'','pr-note')+txt(x.source,'pr-note')+txt(x.review,'pr-note'):'';
     const info=frag(p.id,x.id);
-    return '<article class="pr-item"><div class="pr-entry">'+type+'<div class="pr-copy"><button type="button" class="pr-title" data-action="pr-edit" data-value="'+e(info)+'">'+e(x.title)+'</button>'+
+    return '<article class="pr-item"><div class="pr-entry">'+(controls||type)+'<div class="pr-copy"><button type="button" class="pr-title" data-action="pr-edit" data-value="'+e(info)+'">'+e(x.title)+'</button>'+
       txt(list.length?progress(list):meta,'pr-meta')+extras+(detail&&!list.length&&x.url?external('Apri riferimento',x.url):'')+'</div>'+
       '<button class="pr-state" type="button" data-action="pr-edit" data-value="'+e(info)+'" aria-label="'+e('Stato di '+label(x)+' · '+x.status)+'">'+badgeText(x.archived?'Archiviato':(list.length?'Scheda · ':'')+x.status,color(x))+glyph('chevron')+'</button></div></article>';
   }
@@ -299,7 +333,7 @@ const Programma = (() => {
   }
   function overview(p){
     const v=p.verification,rows=live(p),gates=tests(p),pass=gates.filter(verified).length;
-    const next=gates.find(x=>!verified(x)),road=rows.filter(x=>x.kind==='road'&&x.status!=='Completata');
+    const next=gates.find(x=>!verified(x)),road=orderedRoads(p).filter(x=>x.status!=='Completata');
     const due=rows.filter(x=>['meeting','due'].includes(x.kind)&&!['Completata','Conclusa','Verbalizzata'].includes(x.status)).sort(dateOrder).slice(0,3);
     const left=(gates.length?box('Test di sopravvivenza',gates.map(x=>line(p,x,false)).join(''),
       '<span class="pr-count">'+pass+' / '+gates.length+' verificati</span>','pr-tests'):'')+
@@ -312,12 +346,14 @@ const Programma = (() => {
   }
   function collection(p){
     const kinds=tab==='road'?['test','road']:tab==='result'?['test','result','lemma','calc']:tab==='check'?['lemma','calc']:[tab];
-    const rows=p.verification.rows.filter(x=>kinds.includes(x.kind)&&!!x.archived===archive);
+    let rows=p.verification.rows.filter(x=>kinds.includes(x.kind)&&!!x.archived===archive);
     if(['due','meeting'].includes(tab)) rows.sort((a,b)=>tab==='due'?dateOrder(a,b):dateOrder(b,a));
+    else if(tab==='road'&&!archive) rows=[...tests(p),...orderedRoads(p)];
     else if(tab==='road')rows.sort((a,b)=>Number(b.kind==='test')-Number(a.kind==='test')||(a.letter||'').localeCompare(b.letter||'')||byPriority(a,b));
     else rows.sort(byPriority);
     const all=rows.flatMap(steps);
     const shown=rows.filter(x=>!filter||steps(x).some(s=>s.status===filter)||(x.status===filter&&(!steps(x).length||filter!==proof[0])));
+    const movable=tab==='road'&&!archive?shown.filter(x=>x.kind==='road'):[];
     const states=[...new Set(kinds.flatMap(k=>stages[k]))];
     const add=tab==='check'?btn('Lemma','add','lemma','primary','plus')+btn('Calcolo','add','calc','secondary','plus'):
       (tab==='road'?btn('Test','add','test','secondary','plus'):'')+btn('Aggiungi '+names[tab].toLowerCase(),'add',tab,'primary','plus');
@@ -325,7 +361,7 @@ const Programma = (() => {
       '<select aria-label="Filtra per stato" name="prStatus">'+options([['','Tutti gli stati'],...states],filter)+'</select>'+add)+'</header>'+
       (all.length?'<div class="pr-progress"><strong>'+progress(all)+'</strong><span>Spunta le prove svolte senza appunti. Usa lo stato a destra per registrare la verifica matematica.</span></div>':'')+
       (tab==='result'?txt('Sono inclusi test, lemmi e calcoli. Per ogni prova registra il riferimento e il controllo svolto.','pr-caption'):'')+
-      (shown.map(x=>line(p,x)).join('')||txt(archive?'Nessuna voce archiviata.':filter?'Nessuna voce con questo stato.':'Nessuna voce in questa sezione.','pr-empty'))+
+      (shown.map(x=>line(p,x,true,x.kind==='road'&&movable.length>1?roadButtons(x,x===movable[0],x===movable.at(-1)):'')).join('')||txt(archive?'Nessuna voce archiviata.':filter?'Nessuna voce con questo stato.':'Nessuna voce in questa sezione.','pr-empty'))+
       '<footer>'+btn(archive?'Torna alle voci attive':'Voci archiviate','archive','','ghost','archive')+'</footer></section>';
   }
   function start(){
@@ -476,7 +512,7 @@ const Programma = (() => {
       if(state.projects.some(q=>q!==old&&normal(q.title)===normal(data.title)))err('Esiste già un progetto con questo nome.');
       const p=old||{id:id()};
       if(data.primary)for(const q of list())q.verification.primary=false;
-      Object.assign(p,{title:data.title,status:data.status,outcome:data.outcome,updated:Date.now(),verification:{version:1,rows:p.verification?.rows||[],
+      Object.assign(p,{title:data.title,status:data.status,outcome:data.outcome,updated:Date.now(),verification:{version:1,manualRoadOrder:!!p.verification?.manualRoadOrder,rows:p.verification?.rows||[],
         primary:!!data.primary,priority:data.priority,obstacle:data.obstacle,rule:data.rule}});
       if(!old)state.projects.push(p);
       selected=p.id;
@@ -514,6 +550,8 @@ const Programma = (() => {
     }
   }
   const actions={
+    'pr-up':id=>moveRoad(id,-1),
+    'pr-down':id=>moveRoad(id,1),
     'pr-step':editStep,
     'pr-open':()=>navigate(),
     'pr-project':pid=>navigate('home',pid),
