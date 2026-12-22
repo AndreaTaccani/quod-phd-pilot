@@ -224,3 +224,44 @@ test('Manual roadmap order survives a JSON round trip and respects filters',()=>
   assert.deepEqual(rows.map(x=>x.title),['Gate','B','C','A']);
   assert.ok(rows.every(x=>x.history.length===1));
 });
+
+test('Checklist ordering follows visible cards, preserves all evidence and reloads independently of roadmap',()=>{
+  const [p]=load([
+    {kind:'road',title:'Milestone',priority:'Alta',status:'Da iniziare'},
+    {kind:'lemma',title:'C',priority:'Bassa',status:'Da verificare',note:'☐ Gamma'},
+    {kind:'calc',title:'B',priority:'Media',status:'Da verificare',note:'☐ Beta'},
+    {kind:'lemma',title:'A',priority:'Alta',status:'Da verificare',note:'☐ Alfa'},
+    {kind:'lemma',title:'Archived',priority:'Alta',status:'Da verificare'}
+  ]);
+  const v=p.verification;
+  const item=name=>v.rows.find(x=>x.title===name);
+  const a=item('A'), c=item('C'), archived=item('Archived');
+  v.rows[v.rows.indexOf(a)]=P.record({...a,steps:[{text:'Alfa',done:true,status:'Condizionale',condition:'H'}]},a,day);
+  v.rows[v.rows.indexOf(c)]=P.record({...c,steps:[{text:'Gamma',done:false,status:'Condizionale',condition:'K'}]},c,day);
+  v.rows[v.rows.indexOf(archived)]=P.record({...archived,archived:true},archived,day);
+  const originals=new Map(v.rows.map(x=>[x.id,JSON.stringify(x)]));
+  let saved;
+  Object.assign(context,{state:{projects:[p]},go:()=>{},$:()=>null,workspace:{querySelectorAll:()=>[]},
+    render:()=>{},commit:()=>{P.validate(context.state.projects[0].verification);saved=JSON.stringify(context.state.projects[0])}});
+  P.actions['pr-tab']('check');
+  P.actions['pr-up'](a.id);
+  assert.equal(saved,undefined);
+  P.actions['pr-down'](a.id);
+  assert.deepEqual(Array.from(v.rows,x=>x.title),['Milestone','B','A','C','Archived']);
+  P.actions['pr-up'](a.id);
+  P.change({name:'prStatus',value:'Condizionale'});
+  P.actions['pr-up'](c.id);
+  assert.deepEqual(Array.from(v.rows,x=>x.title),['Milestone','C','B','A','Archived']);
+  assert.equal(v.manualChecklistOrder,true);
+  assert.equal(v.manualRoadOrder,undefined);
+  for(const x of v.rows)assert.equal(JSON.stringify(x),originals.get(x.id));
+  context.state.projects=[JSON.parse(saved)];
+  P.change({name:'prStatus',value:''});
+  P.actions['pr-down'](c.id);
+  assert.deepEqual(context.state.projects[0].verification.rows.map(x=>x.title),['Milestone','B','C','A','Archived']);
+  P.actions['pr-archive']();
+  const before=saved;
+  P.actions['pr-up'](archived.id);
+  assert.equal(saved,before);
+  P.actions['pr-archive']();
+});

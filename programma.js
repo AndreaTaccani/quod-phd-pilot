@@ -282,31 +282,37 @@ const Programma = (() => {
       '<h1 tabindex="-1">'+e(p.title)+'</h1>'+txt(p.outcome,'pr-goal')+'</div>'+pen('Modifica progetto','settings')+'</div>'+
       '<div class="pr-switch">'+select('Progetto','prProject',list().map(q=>[q.id,q.title]),p.id)+'</div>';
   }
-  function roadButtons(x,first,last){
+  function moveButtons(x,first,last){
     const arrow=(direction,label,disabled,symbol)=>
       '<button type="button" class="icon-btn" data-action="pr-'+direction+'" data-value="'+e(x.id)+'" title="'+label+'" aria-label="'+label+' · '+e(x.title)+'"'+(disabled?' disabled':'')+'><span aria-hidden="true">'+symbol+'</span></button>';
     return '<div class="pr-move">'+arrow('up','Sposta su',first,'↑')+arrow('down','Sposta giù',last,'↓')+'</div>';
   }
-  function orderedRoads(p){
-    const roads=live(p).filter(x=>x.kind==='road');
-    return p.verification.manualRoadOrder?roads:roads.sort(byPriority);
+  const isRoad=x=>x.kind==='road';
+  const isChecklist=x=>['lemma','calc'].includes(x.kind);
+  const matchesFilter=x=>!filter||steps(x).some(s=>s.status===filter)||(x.status===filter&&(!steps(x).length||filter!==proof[0]));
+  function orderedRows(p,kind,manual){
+    const rows=live(p).filter(kind);
+    return p.verification[manual]?rows:rows.sort(byPriority);
   }
-  function moveRoad(id,delta){
+  const orderedRoads=p=>orderedRows(p,isRoad,'manualRoadOrder');
+  const orderedChecklists=p=>orderedRows(p,isChecklist,'manualChecklistOrder');
+  function moveRow(id,delta){
     const p=current();
-    if(!p||tab!=='road'||archive)return;
-    const roads=orderedRoads(p);
-    const visible=roads.filter(x=>!filter||x.status===filter);
+    if(!p||archive||!['road','check'].includes(tab))return;
+    const road=tab==='road',kind=road?isRoad:isChecklist;
+    const rows=road?orderedRoads(p):orderedChecklists(p);
+    const visible=rows.filter(matchesFilter);
     const i=visible.findIndex(x=>x.id===id);
     if(i<0||!visible[i+delta])return;
-    const a=roads.indexOf(visible[i]),b=roads.indexOf(visible[i+delta]);
-    [roads[a],roads[b]]=[roads[b],roads[a]];
-    // Only replace active milestone slots. Leave tests and archived rows in place.
+    const a=rows.indexOf(visible[i]),b=rows.indexOf(visible[i+delta]);
+    [rows[a],rows[b]]=[rows[b],rows[a]];
+    // Move whole records; keep other categories, archived rows and proof histories intact.
     let index=0;
     const v=p.verification;
-    v.rows=v.rows.map(x=>!x.archived&&x.kind==='road'?roads[index++]:x);
-    v.manualRoadOrder=true;
+    v.rows=v.rows.map(x=>!x.archived&&kind(x)?rows[index++]:x);
+    v[road?'manualRoadOrder':'manualChecklistOrder']=true;
     p.updated=Date.now();
-    commit('Tappa spostata.');
+    commit(road?'Tappa spostata.':'Scheda spostata.');
     const buttons=[...workspace.querySelectorAll('.pr-move button:enabled')].filter(el=>el.dataset.value===id);
     (buttons.find(el=>el.dataset.action===(delta<0?'pr-up':'pr-down'))||buttons[0])?.focus();
   }
@@ -349,11 +355,12 @@ const Programma = (() => {
     let rows=p.verification.rows.filter(x=>kinds.includes(x.kind)&&!!x.archived===archive);
     if(['due','meeting'].includes(tab)) rows.sort((a,b)=>tab==='due'?dateOrder(a,b):dateOrder(b,a));
     else if(tab==='road'&&!archive) rows=[...tests(p),...orderedRoads(p)];
+    else if(tab==='check'&&!archive) rows=orderedChecklists(p);
     else if(tab==='road')rows.sort((a,b)=>Number(b.kind==='test')-Number(a.kind==='test')||(a.letter||'').localeCompare(b.letter||'')||byPriority(a,b));
     else rows.sort(byPriority);
     const all=rows.flatMap(steps);
-    const shown=rows.filter(x=>!filter||steps(x).some(s=>s.status===filter)||(x.status===filter&&(!steps(x).length||filter!==proof[0])));
-    const movable=tab==='road'&&!archive?shown.filter(x=>x.kind==='road'):[];
+    const shown=rows.filter(matchesFilter);
+    const movable=archive?[]:tab==='road'?shown.filter(isRoad):tab==='check'?shown:[];
     const states=[...new Set(kinds.flatMap(k=>stages[k]))];
     const add=tab==='check'?btn('Lemma','add','lemma','primary','plus')+btn('Calcolo','add','calc','secondary','plus'):
       (tab==='road'?btn('Test','add','test','secondary','plus'):'')+btn('Aggiungi '+names[tab].toLowerCase(),'add',tab,'primary','plus');
@@ -361,7 +368,7 @@ const Programma = (() => {
       '<select aria-label="Filtra per stato" name="prStatus">'+options([['','Tutti gli stati'],...states],filter)+'</select>'+add)+'</header>'+
       (all.length?'<div class="pr-progress"><strong>'+progress(all)+'</strong><span>Spunta le prove svolte senza appunti. Usa lo stato a destra per registrare la verifica matematica.</span></div>':'')+
       (tab==='result'?txt('Sono inclusi test, lemmi e calcoli. Per ogni prova registra il riferimento e il controllo svolto.','pr-caption'):'')+
-      (shown.map(x=>line(p,x,true,x.kind==='road'&&movable.length>1?roadButtons(x,x===movable[0],x===movable.at(-1)):'')).join('')||txt(archive?'Nessuna voce archiviata.':filter?'Nessuna voce con questo stato.':'Nessuna voce in questa sezione.','pr-empty'))+
+      (shown.map(x=>line(p,x,true,movable.includes(x)&&movable.length>1?moveButtons(x,x===movable[0],x===movable.at(-1)):'')).join('')||txt(archive?'Nessuna voce archiviata.':filter?'Nessuna voce con questo stato.':'Nessuna voce in questa sezione.','pr-empty'))+
       '<footer>'+btn(archive?'Torna alle voci attive':'Voci archiviate','archive','','ghost','archive')+'</footer></section>';
   }
   function start(){
@@ -512,7 +519,7 @@ const Programma = (() => {
       if(state.projects.some(q=>q!==old&&normal(q.title)===normal(data.title)))err('Esiste già un progetto con questo nome.');
       const p=old||{id:id()};
       if(data.primary)for(const q of list())q.verification.primary=false;
-      Object.assign(p,{title:data.title,status:data.status,outcome:data.outcome,updated:Date.now(),verification:{version:1,manualRoadOrder:!!p.verification?.manualRoadOrder,rows:p.verification?.rows||[],
+      Object.assign(p,{title:data.title,status:data.status,outcome:data.outcome,updated:Date.now(),verification:{version:1,manualRoadOrder:!!p.verification?.manualRoadOrder,manualChecklistOrder:!!p.verification?.manualChecklistOrder,rows:p.verification?.rows||[],
         primary:!!data.primary,priority:data.priority,obstacle:data.obstacle,rule:data.rule}});
       if(!old)state.projects.push(p);
       selected=p.id;
@@ -550,8 +557,8 @@ const Programma = (() => {
     }
   }
   const actions={
-    'pr-up':id=>moveRoad(id,-1),
-    'pr-down':id=>moveRoad(id,1),
+    'pr-up':id=>moveRow(id,-1),
+    'pr-down':id=>moveRow(id,1),
     'pr-step':editStep,
     'pr-open':()=>navigate(),
     'pr-project':pid=>navigate('home',pid),

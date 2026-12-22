@@ -83,6 +83,22 @@ export async function checkProgramme(browser,origin){
     assert.equal(await report.getByText('− Lemma · Gruppo',{exact:true}).count(),0);
     assert.equal(await report.getByText(/Gruppo — Fonte del gruppo/).count(),0);
     await tap('Torna al progetto');
+    await tap('Checklist');
+    await tap('Calcolo');
+    await modal.getByLabel('Titolo',{exact:true}).fill('Calcolo aggiuntivo');
+    await tap('Salva');
+    const cardTitles=()=>page.locator('.pr-item .pr-title').allTextContents();
+    const beforeOrder=await cardTitles();
+    assert.equal(beforeOrder.length,2);
+    await tap('Sposta giù · '+beforeOrder[0]);
+    assert.deepEqual(await cardTitles(),[beforeOrder[1],beforeOrder[0]]);
+    await page.reload();
+    await tap('Checklist');
+    assert.deepEqual(await cardTitles(),[beforeOrder[1],beforeOrder[0]]);
+    assert.equal(await box(2).isChecked(),true);
+    await button('Stato · Gruppo · prova 1 · Condizionale').waitFor();
+    await tap('Sposta su · '+beforeOrder[0]);
+    assert.deepEqual(await cardTitles(),beforeOrder);
     await page.setViewportSize({width:375,height:812});
     for(const section of ['Panoramica','Roadmap','Risultati','Manoscritti','Checklist','Bibliografia','Scadenze','Riunioni','Riepilogo settimanale']){
       await tap(section);
