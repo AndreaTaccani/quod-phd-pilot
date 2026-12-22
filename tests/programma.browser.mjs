@@ -62,6 +62,27 @@ export async function checkProgramme(browser,origin){
     await page.getByLabel('Filtra per stato').selectOption('Condizionale');
     assert.equal(await page.getByRole('checkbox',{name:/Svolta · Gruppo/}).count(),1);
     await page.getByLabel('Filtra per stato').selectOption('');
+    // The group is a separate mathematical claim; withdrawing it must not hide its history.
+    await tap('Gruppo');
+    await modal.getByLabel('Stato',{exact:true}).selectOption('Dimostrato');
+    await modal.getByLabel('Fonte o riferimento alla prova').fill('Fonte del gruppo');
+    await modal.getByLabel('Controllo della prova').fill('Verificati tutti i passaggi del gruppo');
+    await modal.getByRole('checkbox').check();
+    await tap('Salva');
+    await tap('Riepilogo settimanale');
+    await page.getByText(/Gruppo — Fonte del gruppo/).waitFor();
+    await tap('Torna al progetto');
+    await tap('Checklist');
+    await tap('Gruppo');
+    await modal.getByLabel('Stato',{exact:true}).selectOption('Da verificare');
+    await tap('Salva');
+    await tap('Riepilogo settimanale');
+    const report=page.locator('.pr-report .pr-text');
+    await report.getByText('− Gruppo · Da verificare',{exact:true}).waitFor();
+    await report.getByText('− Lemma · Gruppo · Gamma',{exact:true}).waitFor();
+    assert.equal(await report.getByText('− Lemma · Gruppo',{exact:true}).count(),0);
+    assert.equal(await report.getByText(/Gruppo — Fonte del gruppo/).count(),0);
+    await tap('Torna al progetto');
     await page.setViewportSize({width:375,height:812});
     for(const section of ['Panoramica','Roadmap','Risultati','Manoscritti','Checklist','Bibliografia','Scadenze','Riunioni','Riepilogo settimanale']){
       await tap(section);

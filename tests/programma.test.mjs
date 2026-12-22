@@ -92,3 +92,135 @@ test('Per-proof practice and evidence are independent and survive backup and edi
   assert.match(log(rows[0]),/Errore/);
   assert.match(log(rows[0]),/Nessuna nuova verifica/);
 });
+
+const section=(text,name)=>text.split('### '+name+'\n')[1]?.split('\n\n')[0]??'';
+const group={...item,title:'Grouped lemma',note:'☐ Alpha'};
+const evidence={status:'Dimostrato',source:'Group proof',review:'Group checked',confirmed:true};
+const neutral=row=>({...row,status:'Da verificare',source:'',review:'',confirmed:false});
+const week=(row,now='2026-03-22',start=day)=>P.report(
+  [{title:'Registro',verification:{rows:[row],priority:'Alta',obstacle:'Verifica'}}],start,now);
+
+test('A grouped parent verification is withdrawn without adding a neutral parent to pending proofs',()=>{
+  let row=P.record(group,null,day,true);
+  row=P.record({...row,...evidence},row,'2026-03-17');
+  const verifiedReport=week(row);
+  assert.match(section(verifiedReport,'Verifiche documentate nella settimana'),/Grouped lemma — Group proof/);
+  row=P.record(neutral(row),row,'2026-03-19');
+
+  const text=week(row);
+  assert.match(section(text,'Verifiche ritirate o superate'),/Grouped lemma · Da verificare/);
+  assert.doesNotMatch(text,/### Verifiche documentate nella settimana/);
+  assert.equal(section(text,'Da verificare'),'− Lemma · Grouped lemma · Alpha');
+  assert.doesNotMatch(section(text,'Altre modifiche registrate'),/^− Grouped lemma · Da verificare$/m);
+
+  const following=week(row,'2026-03-29','2026-03-23');
+  assert.equal(section(following,'Verifiche ritirate o superate'),'');
+  assert.equal(section(following,'Da verificare'),'− Lemma · Grouped lemma · Alpha');
+});
+
+test('Grouped parent visibility and verification history use the report cutoff, not current status',()=>{
+  let row=P.record(group,null,day,true);
+  row=P.record({...row,...evidence},row,'2026-03-17');
+  row=P.record(neutral(row),row,'2026-03-24');
+
+  const initial=week(row,day);
+  assert.equal(section(initial,'Da verificare'),'− Lemma · Grouped lemma · Alpha');
+  assert.equal(section(initial,'Verifiche ritirate o superate'),'');
+  const past=week(row,'2026-03-29'); // week ends on 22 March, before the withdrawal
+  assert.match(section(past,'Verifiche ritirate o superate'),/Grouped lemma · controllo superato da una modifica successiva/);
+  assert.doesNotMatch(past,/### Verifiche documentate nella settimana/);
+
+  const following=week(row,'2026-03-29','2026-03-23');
+  assert.match(section(following,'Verifiche ritirate o superate'),/Grouped lemma · Da verificare/);
+
+  // The inverse transition: a currently verified parent was just a wrapper at an older cutoff.
+  row=P.record({...row,...evidence},row,'2026-03-27');
+  assert.equal(section(week(row,day),'Da verificare'),'− Lemma · Grouped lemma · Alpha');
+});
+
+test('Conditional and open parent statuses remain visible at historical cutoffs',()=>{
+  let row=P.record(group,null,day,true);
+  row=P.record({...row,status:'Condizionale',condition:'Group hypothesis'},row,'2026-03-17');
+  row=P.record({...row,status:'Lacuna aperta',condition:''},row,'2026-03-18');
+  row=P.record(neutral(row),row,'2026-03-19');
+  assert.equal(section(week(row,'2026-03-17'),'Risultati condizionali'),'− Grouped lemma — Group hypothesis');
+  assert.match(section(week(row,'2026-03-18'),'Lacune e blocchi'),/Grouped lemma/);
+  assert.equal(section(week(row,'2026-03-19'),'Da verificare'),'− Lemma · Grouped lemma · Alpha');
+});
+
+test('Removing a verified exercise preserves its withdrawal and does not invent a neutral parent proof',async()=>{
+  const [p]=load([{...group,note:'☐ Alpha\n☐ Beta'}]);
+  const rows=p.verification.rows,key=p.id+'|'+rows[0].id+'|';
+  let clock=day;
+  Object.assign(context,{find:()=>p,split:key=>key.split('|'),today:()=>clock,commit(){},closeDialog(){},document:{querySelectorAll:()=>[]}});
+  const save=(index,data)=>P.submitForm('pr-step',{dataset:{key:key+index}},data);
+  const edit=note=>P.submitForm('pr-entry',{dataset:{key:key+'lemma'}},{...item,title:group.title,note});
+  clock='2026-03-17';
+  await save(0,{status:'Dimostrato',source:'Alpha proof',review:'Alpha checked',confirmed:'on'});
+  await save(1,{status:'Dimostrato',source:'Beta proof',review:'Beta checked',confirmed:'on'});
+  clock='2026-03-19';
+  await edit('☐ Beta');
+  P.validate(JSON.parse(JSON.stringify(p.verification)));
+
+  const text=week(rows[0]);
+  assert.match(section(text,'Verifiche ritirate o superate'),/Grouped lemma · Alpha · archiviato/);
+  assert.match(section(text,'Verifiche documentate nella settimana'),/Grouped lemma · Beta — Beta proof/);
+  assert.doesNotMatch(section(text,'Verifiche documentate nella settimana'),/Alpha/);
+  assert.equal(section(text,'Da verificare'),'');
+  assert.match(section(week(rows[0],'2026-03-18'),'Verifiche ritirate o superate'),/Alpha · controllo superato da una modifica successiva/);
+
+  clock='2026-03-20';
+  await edit('Standalone statement');
+  assert.match(section(week(rows[0]),'Verifiche ritirate o superate'),/Grouped lemma · Beta · archiviato/);
+  assert.equal(section(week(rows[0],'2026-03-18'),'Da verificare'),'');
+  // With no remaining checklist, the parent is a standalone lemma again.
+  assert.equal(section(week(rows[0]),'Da verificare'),'− Lemma · Grouped lemma');
+});
+
+test('An untouched neutral group with individual practice changes is not reported as another proof',()=>{
+  let row=P.record({...group,steps:[{text:'Alpha',status:'Da verificare',done:false}]},null,day,true);
+  row=P.record({...row,steps:[{...row.steps[0],done:true}]},row,'2026-03-17');
+  const text=week(row);
+  assert.equal(section(text,'Da verificare'),'− Lemma · Grouped lemma · Alpha');
+  assert.equal(section(text,'Altre modifiche registrate'),'− Grouped lemma · Alpha · Da verificare');
+  assert.equal(section(text,'Verifiche documentate nella settimana'),'');
+  assert.equal(section(text,'Verifiche ritirate o superate'),'');
+});
+
+test('Withdrawing the parent leaves independently documented child evidence intact',()=>{
+  let row=P.record(group,null,day,true);
+  row=P.record({...row,...evidence,steps:[{text:'Alpha',done:false,status:'Dimostrato',
+    source:'Alpha proof',review:'Alpha checked',confirmed:true}]},row,'2026-03-17');
+  row=P.record(neutral(row),row,'2026-03-19');
+  const text=week(row);
+  assert.match(section(text,'Verifiche ritirate o superate'),/Grouped lemma · Da verificare/);
+  assert.equal(section(text,'Verifiche documentate nella settimana').split('\n').length,1);
+  assert.match(section(text,'Verifiche documentate nella settimana'),/Grouped lemma · Alpha — Alpha proof/);
+  assert.equal(section(text,'Da verificare'),'');
+});
+
+test('Manual roadmap order survives a JSON round trip and respects filters',()=>{
+  const [p]=load([{kind:'test',title:'Gate',letter:'A',priority:'Alta',status:'Da verificare'},
+    ...['C','B','A'].map((title,i)=>({kind:'road',title,priority:['Bassa','Media','Alta'][i],status:i===1?'In corso':'Da iniziare'}))]);
+  let saved;
+  Object.assign(context,{state:{projects:[p]},go:()=>{},$:()=>null,workspace:{querySelectorAll:()=>[]},
+    render:()=>{},commit:()=>{P.validate(p.verification);saved=JSON.stringify(p)}});
+  P.actions['pr-tab']('road');
+  const id=name=>p.verification.rows.find(r=>r.title===name).id;
+  const titles=()=>Array.from(p.verification.rows,r=>r.title);
+  const a=id('A'), c=id('C');
+  P.actions['pr-up'](a);
+  assert.equal(saved,undefined);
+  P.actions['pr-down'](a);
+  assert.deepEqual(titles(),['Gate','B','A','C']);
+  P.actions['pr-up'](a);
+  P.change({name:'prStatus',value:'Da iniziare'});
+  P.actions['pr-up'](c);
+  assert.deepEqual(titles(),['Gate','C','B','A']);
+  context.state.projects=[JSON.parse(saved)];
+  P.change({name:'prStatus',value:''});
+  P.actions['pr-down'](c);
+  const rows=context.state.projects[0].verification.rows;
+  assert.deepEqual(rows.map(x=>x.title),['Gate','B','C','A']);
+  assert.ok(rows.every(x=>x.history.length===1));
+});
