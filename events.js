@@ -109,7 +109,11 @@ function view(){
  }
  if(fund)return start+panel('Applications',table(['Application','Stage','Events','Requested','Awarded','Next date'],list.sort((a,b)=>a.status.localeCompare(b.status)).map(g=>[open(g)+url(g.url)+status(g)+(prepEntries(g).length?button('Prep steps','grant-checklist',g.id,'ghost'):''),badge(g.status),e(related(g).map(x=>x.title).join(', ')||'—'),visibleMoney(g.requested),visibleMoney(g.awarded),pretty(next(g)?.date)])));
  const modes=filters(['Table','Calendar','Deadlines','Priority','Removed'],mode,'acMode');
- if(removed)return start+modes+panel('Removed · '+list.length,meetings.map(x=>listRow(x.title,note([pretty(x.start),x.location].filter(Boolean).join(' · ')),button('Restore','acRestore',x.id))).join('')||empty('No removed events match this view.'));
+ if(removed)return start+modes+panel('Removed · '+list.length,meetings.map(x=>{
+  const bundle=x.removedLinks||exclusive(x);
+  const pending=!x.removedLinks&&(bundle.pipeline.length||bundle.tasks.length);
+  return listRow(x.title,note([pretty(x.start),x.location,linkedCount(bundle)+(pending?' still active':'')].filter(Boolean).join(' · ')),(pending?button('Remove linked items','acDismiss',x.id,'ghost'):'')+button('Restore','acRestore',x.id));
+ }).join('')||empty('No removed events match this view.'));
  if(mode==='Deadlines')return start+modes+panel('Event and funding deadlines',dateRows(active.filter(d=>events.includes(d.item)||related(d.item).some(x=>list.includes(x))).concat(ds.filter(d=>isGrant(d.item)&&!active.includes(d)&&related(d.item).some(x=>list.includes(x)))).sort(dateOrder)));
  if(mode==='Calendar'){
  const groups=new Map();
@@ -144,18 +148,19 @@ function anchors(){
  return [['','Before main date'],...(draft.collection==='events'?[['@end','After event ends']]:[]),...Array.from(modal.querySelectorAll('[data-row=date]'),r=>[r.dataset.id,'Before '+($('[name=label]',r).value||'New date')])];
 }
 function allocation(l={}){
- const choices=refs('events').slice(1);
+ const choices=refs('events').slice(1).filter(([id])=>id===l.event||find('events',id).status!=='Declined');
  if(l.event&&!find('events',l.event))choices.push([l.event,'Previously linked event']);
  return line('allocation',l,select('Event','event',choices,l.event)+pair(amount('Allocated €','amount',l.amount),amount('Received €','paid',l.paid))+select('Reimbursement','reimbursement',['Not filed','Filed','Approved','Paid','Direct payment'],l.reimbursement));
 }
 function edit(collection,k='',preset={}){
  const g=collection==='pipeline',x=k?find(collection,k):preset;
  if(!x)return;
+ if(!g&&k&&x.status==='Declined')return confirm('Restore event?',x.title+' is in Removed. Restore it and its linked items to edit it.','acRestore',x.id,'Restore');
  draft={collection,x,k};
  const core=field('Title','title',x.title,{required:true})+pair(select('Type','kind',g?['Grant','Fellowship']:['Conference','Research school','Workshop','Research visit','Seminar','Other'],x.kind),select(g?'Stage':'Participation','status',g?grantStages:['Monitoring','Interested','Applying','Applied','Accepted','Registered','Waitlisted','Declined','Attended','Cancelled'],x.status))+
  (g?day('Application deadline','date',x.date):pair(day('Starts','start',x.start),day('Ends','end',x.end))+pair(field('City or venue','location',x.location),field('Country','country',x.country))+pair(select('Priority','priority',[['A','A · Essential'],['B','B · Recommended'],['C','C · Optional'],['D','D · Watchlist']],x.priority||'B'),field('Next action','nextAction',x.nextAction)))+
  website('Official page','url',x.url)+url(x.url)+field('Topics · comma separated','topics',x.topics,{placeholder:'Arithmetic geometry, Hodge theory'});
- const details=g?section('Funding and linked events',pair(amount('Requested €','requested',x.requested),amount('Awarded €','awarded',x.awarded))+note('Allocate the requested amount while pending. Once awarded, allocate only confirmed amounts.')+'<div class="form-grid" id="acLinks">'+links(x).map(allocation).join('')+'</div>'+(state.events.length?button('Link event','acLink'):note('Save an event first to allocate funding.')),true)+
+ const details=g?section('Funding and linked events',pair(amount('Requested €','requested',x.requested),amount('Awarded €','awarded',x.awarded))+note('Allocate the requested amount while pending. Once awarded, allocate only confirmed amounts.')+'<div class="form-grid" id="acLinks">'+links(x).map(allocation).join('')+'</div>'+(state.events.some(r=>r.status!=='Declined')?button('Link event','acLink'):note('Save an event first to allocate funding.')),true)+
  section('Requirements and contacts',field('Funding body','institution',x.institution)+area('Eligibility and eligible expenses','eligibility',x.eligibility)+area('Documents, host and letters','requirements',x.requirements)+field('Waiting on','waiting',x.waiting)+area('Notes','details',x.details)+(x.prep?area('Existing preparation · days | action','prep',x.prep):'')):
  section('Research and participation',field('Institution','institution',x.institution)+area('Research relevance and objective','relevance',x.relevance)+field('Speakers and people to meet','people',x.people)+pair(select('Poster','poster',['None','Considering','Submitted','Accepted','Presented','Rejected'],x.poster),select('Talk','talk',['None','Considering','Submitted','Accepted','Presented','Rejected'],x.talk))+area('Application requirements','requirements',x.requirements)+area('Notes','details',x.details)+['projects','reading'].map(c=>section(c==='projects'?'Projects':'Reading',state[c].map(r=>tick(c+'-'+r.id,r.title,arr(x[c]).includes(r.id))).join('')||note('No entries yet.'))).join('')+
  select('Related conference submission','submission',[['','None'],...state.pipeline.filter(r=>r.kind==='Conference').map(r=>[r.id,r.title])],x.submission))+
@@ -199,6 +204,7 @@ function save(f){
   if(new Set(ls.map(l=>l.event)).size!==ls.length)throw Error('Use one allocation per event.');
   if(ls.some(l=>+l.paid>+l.amount)||Math.round(ls.reduce((a,l)=>a+Number(l.amount),0)*100)>Math.round(limit*100))throw Error('Check received amounts and the total allocated against the grant.');
  }else for(const c of ['projects','reading'])item[c]=state[c].filter(r=>data[c+'-'+r.id]).map(r=>r.id);
+ if(!g&&k&&item.status==='Declined')checkBusy(exclusive(x));
  item.steps=rows('step');
  if(item.steps.some(s=>!s.action))throw Error('Enter an action for each step.');
  for(const s of item.steps){
@@ -219,6 +225,7 @@ function save(f){
   s.task=task.id;
  }
  if(k)Object.assign(x,item);else state[collection].push(item);
+ if(!g&&item.status==='Declined')stash(k?x:item);
  closeDialog();commit('Saved.');
 }
 function extract(html){
@@ -251,25 +258,82 @@ function result(s){
  out.textContent=s||'No dates detected. Review the official page manually.';
  if(s){draft.snapshot=s;draft.url=$('[name=url]',modal).value.trim()}
 }
+// Move exclusive records into the event so backup, sync and restore stay together.
+function exclusive(x){
+ const pipeline=linked(x).filter(g=>links(g).every(l=>l.event===x.id));
+ const owners=new Set([x,...pipeline]);
+ const ids=new Set(),otherIds=new Set(),steps=new Set(),otherSteps=new Set();
+ for(const r of [...state.events,...state.pipeline]){
+  const own=owners.has(r);
+  (own?ids:otherIds).add(r.id);
+  for(const s of arr(r.steps))if(s.task)(own?steps:otherSteps).add(s.task);
+ }
+ const parents=new Set(state.tasks.map(t=>t.parent).filter(Boolean));
+ const tasks=state.tasks.filter(t=>{
+  if(!steps.has(t.id)&&!ids.has(t.academicId))return false;
+  if(otherSteps.has(t.id)||t.academicId&&(!ids.has(t.academicId)||otherIds.has(t.academicId)))return false;
+  return !(t.project||t.milestone||t.paper||t.section||t.parent||parents.has(t.id));
+ });
+ return {pipeline,tasks};
+}
+function linkedCount(bundle){
+ return bundle.pipeline.length+' funding '+(bundle.pipeline.length===1?'opportunity':'opportunities')+' and '+bundle.tasks.length+' '+(bundle.tasks.length===1?'task':'tasks');
+}
+function checkBusy(bundle){
+ const busy=bundle.tasks.some(t=>(state.focus.status!=='idle'&&state.focus.taskId===t.id)||state.support.park?.task===t.id||state.support.incubation?.task===t.id);
+ if(busy)throw Error('Finish the linked focus or break session before removing this event.');
+}
+function stash(x){
+ if(x.removedLinks)return;
+ const bundle=exclusive(x);
+ checkBusy(bundle);
+ if(bundle.tasks.some(t=>t.id===state.focus.taskId))state.focus.taskId='';
+ for(const key of ['pipeline','tasks']){
+  const taken=new Set(bundle[key]);
+  bundle[key+'Positions']=bundle[key].map(r=>state[key].indexOf(r));
+  state[key]=state[key].filter(r=>!taken.has(r));
+ }
+ x.removedLinks=bundle;
+}
+function unstash(x){
+ const bundle=x.removedLinks;
+ if(!bundle)return;
+ const next={};
+ for(const key of ['pipeline','tasks']){
+  next[key]=state[key].slice();
+  for(const [i,r] of bundle[key].entries()){
+   if(!r.id||typeof r.title!=='string'||next[key].some(y=>y.id===r.id))throw Error('Cannot restore linked records safely. Check for duplicate or invalid entries.');
+   next[key].splice(bundle[key+'Positions'][i],0,r);
+  }
+ }
+ Object.assign(state,next);
+ delete x.removedLinks;
+}
+function requestRemoval(x){
+ const count=linkedCount(exclusive(x));
+ confirm('Remove from events?',x.title+' will move to Removed with '+count+'. Restore brings them back together. Shared items stay active. No external registrations are cancelled.','acDismissConfirm',x.id,'Remove');
+}
 const actions={
  acEdit:v=>edit(...split(v)),
  acTab:v=>{tab=v;if(mode==='Removed')mode='Table';filter={};render()},
  acDismiss:v=>{
   const x=find('events',v);
-  if(!x||x.status==='Declined')return;
-  confirm('Remove from events?',x.title+' will move to Removed. You can restore it later. This does not cancel registration or change funding applications and tasks.','acDismissConfirm',v,'Remove');
+  if(x&&!x.removedLinks)requestRemoval(x);
  },
  acDismissConfirm:v=>{
   const x=find('events',v);
   closeDialog();
-  if(!x||x.status==='Declined')return;
-  x.previousParticipation=x.status||'Interested';
+  if(!x||x.removedLinks)return;
+  stash(x);
+  if(x.status!=='Declined')x.previousParticipation=x.status||'Interested';
   x.status='Declined';x.updated=Date.now();
   commit('Moved to Events → Removed.');
  },
  acRestore:v=>{
   const x=find('events',v);
   if(!x||x.status!=='Declined')return;
+  if(modal.open)closeDialog();
+  unstash(x);
   x.status=x.previousParticipation||'Interested';
   delete x.previousParticipation;
   x.updated=Date.now();
