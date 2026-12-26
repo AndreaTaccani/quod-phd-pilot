@@ -25,11 +25,18 @@ files.set('app.html',app.replace(/<script src="[^"]+" defer><\/script>/g,'')
   .replace('</head>','<link rel="stylesheet" href="./account.css"><meta name="referrer" content="no-referrer"></head>')
   .replace('<div id="workspace"></div>',templates+'<div id="workspace"></div>')
   .replace('</body>','<script src="./vendor/supabase.js"></script><script src="./account-config.js"></script><script type="module" src="./account.js"></script></body>'));
-for(const name of ['account.js','account.css','sync.js']) files.set(name,await read('accounts/'+name));
+for(const name of ['account.js','account.css','sync.js','auth.js','remote.js','history.js','device.js','changes.js','factors.js']) files.set(name,await read('accounts/'+name));
 for(const name of await fs.readdir(path.join(root,'node_modules/@supabase/supabase-js/dist/umd'))) {
   if(name.endsWith('.js')) files.set('vendor/'+name,await fs.readFile(path.join(root,'node_modules/@supabase/supabase-js/dist/umd',name)));
 }
-files.set('account-config.js','window.quodConfig='+JSON.stringify({url:endpoint.origin,key,scripts})+';');
+// Preserve execution order and offline startup without a ten-request waterfall.
+const bundle=scripts.map(name=>files.get(name).toString()).join('\n;\n');
+const bundleName='workspace-'+createHash('sha256').update(bundle).digest('hex').slice(0,16)+'.js';
+files.set(bundleName,bundle);
+for(const name of scripts)files.delete(name);
+const turnstile=process.env.TURNSTILE_SITE_KEY||'';
+if(turnstile&&!/^[a-zA-Z0-9_-]{10,100}$/.test(turnstile))throw Error('Invalid public Turnstile site key.');
+files.set('account-config.js','window.quodConfig='+JSON.stringify({url:endpoint.origin,key,scripts:[bundleName],turnstile})+';');
 for(const name of ['index.html','welcome.html']){
   files.set(name,files.get(name).toString()
     .replace('Quod saves your plan, notes, and research log in your browser.', 'Start on this device. Sign in whenever you want to save your workspace to a private account and use it on another device.')
@@ -40,10 +47,12 @@ const hash=createHash('sha256');
 for(const data of files.values()) hash.update(data);
 const release=hash.digest('hex').slice(0,16);
 const cacheKey='quod-account-shell-'+release;
-const precache=['./',...Array.from(files.keys(),name=>'./'+name)];
+const secondary=new Set(['welcome.html','research.html','research.css','feedback.html','pilot-feedback.js','privacy.html','forest.jpg']);
+const precache=['./',...Array.from(files.keys()).filter(name=>!secondary.has(name)).map(name=>'./'+name)];
 // Public application assets only. Never cache authentication or database responses.
 files.set('sw.js',`const cacheKey=${JSON.stringify(cacheKey)};
 const paths=${JSON.stringify(precache)};
+const optional=${JSON.stringify([...secondary].map(n=>'./'+n))};
 self.addEventListener('install',e=>e.waitUntil(caches.open(cacheKey).then(c=>c.addAll(paths.map(p=>new Request(p,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('quod-account-shell-')&&k!==cacheKey).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
@@ -52,14 +61,34 @@ self.addEventListener('fetch',e=>{
   // Pages serves HTML on extensionless URLs after redirecting the .html route.
   const pagePath=e.request.mode==='navigate' && /\\/(app|welcome|feedback|research)$/.test(url.pathname)?url.pathname+'.html':url.pathname;
   const clean=new URL(pagePath,url.origin).href;
-  if(!paths.some(p=>new URL(p,self.registration.scope).href===clean)) return;
+  const deferred=optional.some(p=>new URL(p,self.registration.scope).href===clean);
+  if(!deferred&&!paths.some(p=>new URL(p,self.registration.scope).href===clean))return;
   e.respondWith(caches.open(cacheKey).then(async c=>{
     const cached=await c.match(clean);
-    if(!cached) return fetch(e.request);
+    if(!cached){
+      const response=await fetch(e.request);
+      if(deferred&&response.ok&&response.type==='basic')await c.put(clean,response.clone()).catch(()=>{});
+      return response;
+    }
     return cached.redirected?new Response(cached.body,{status:cached.status,headers:cached.headers}):cached;
   }));
 });`);
-files.set('_headers','/*\n  Referrer-Policy: no-referrer\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Cache-Control: no-cache\n');
+const challenge=turnstile?' https://challenges.cloudflare.com':'';
+const policy="default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'"+challenge+"; frame-src 'self'"+challenge+"; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; connect-src 'self' https:"+(localTest?' '+endpoint.origin:'');
+files.set('_headers',`/*
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Strict-Transport-Security: max-age=31536000
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Resource-Policy: same-origin
+  Content-Security-Policy: ${policy}
+  Content-Security-Policy-Report-Only: connect-src 'self' ${endpoint.origin} https://api.zotero.org${challenge}
+  Cache-Control: no-cache
+/${bundleName}
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+`);
 for(const [name,data] of files){
   const target=path.join(out,name);
   await fs.mkdir(path.dirname(target),{recursive:true});

@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prebuild": "npm test",
+    "test:release": "npm test && npm run test:browser && npm run test:accessibility",
     "build": "node accounts/build.mjs",
     "test": "node --test accounts/test/database.test.mjs tests/*.test.mjs",
     "test:browser": "node accounts/test/browser.mjs && node tests/workspace.browser.mjs",

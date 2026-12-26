@@ -8,6 +8,7 @@ const query=new URLSearchParams(location.search);
 const exampleWorkspace=query.get('demo')==='1';
 const pilotInvite=!exampleWorkspace&&query.get('pilot')==='1';
 const staticPilotHost=Boolean(document.querySelector('meta[name="quod-static-pilot"]'));
+const workspaceStore=window.quodAccount?.device??window.localStorage;
 const STORE = window.quodAccount?.key ?? ((staticPilotHost?'quod.phd-pilot.v1':'fieldnote.phd.v1'+(pilotLaunch?'.pilot.'+pilotLaunch:''))+(exampleWorkspace?'.example':''));
 const roles = ['Research','Teaching','Service','Personal'];
 const taskStages = ['Next','Waiting','Done'];
@@ -226,12 +227,12 @@ function validated(data) {
   const config=data.settings||{};
   const focus={...focusDefaults(),...data.focus};
   if(!['idle','running','paused'].includes(focus.status)||!['focus','break'].includes(focus.mode)||!Number.isFinite(focus.remaining)||!Number.isFinite(focus.end)) Object.assign(focus,focusDefaults());
-  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{...config,...(Object.hasOwn(config,'researchStage')&&!stageFor(config.researchStage)?{researchStage:''}:{}),name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,captureShortcut:config.captureShortcut!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
+  return {...blank(),...data,...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{...config,...(Object.hasOwn(config,'researchStage')&&!stageFor(config.researchStage)?{researchStage:''}:{}),name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,captureShortcut:config.captureShortcut!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
 }
 let stored=true,loadError=false,storageRaw=null,storageIssue='',starterOnly=false;
 function loadState(){
   try {
-    storageRaw=localStorage.getItem(STORE);
+    storageRaw=workspaceStore.getItem(STORE);
     if(storageRaw!==null){
       const saved=validated(JSON.parse(storageRaw));
       starterOnly=staticPilotHost&&!exampleWorkspace&&saved.sample&&!workspaceHasWork(saved);
@@ -251,18 +252,20 @@ function save(replace=false){
   try {
     refreshBoard(state);
     if((loadError||checkingRecovery||recoveryAvailable)&&!replace) return;
-    const saved=localStorage.getItem(STORE);
+    const saved=workspaceStore.getItem(STORE);
     if(!replace&&saved!==storageRaw){
       stored=false;storageIssue='Saved data changed in another tab. Back up work from this tab before loading the saved workspace.';
       notify(storageIssue);return;
     }
-    const next=JSON.stringify(state);
+    const next=workspaceStore.saveState?workspaceStore.saveState(state):JSON.stringify(state);
     if(next!==saved){
-      localStorage.setItem(STORE,next);
+      if(!workspaceStore.saveState)workspaceStore.setItem(STORE,next);
       window.quodAccount?.onSave();
     }
     storageRaw=next;stored=true;loadError=false;storageIssue='';starterOnly=false;
-    rememberWorkspace(next);
+    if(window.quodAccount?.device){
+      workspaceStore.flush().then(()=>{if(storageRaw===next)rememberWorkspace(next)}).catch(()=>{});
+    }else rememberWorkspace(next);
   } catch {
     stored=false;storageIssue='Browser storage is unavailable. Download a backup before closing.';
     window.quodAccount?.onSaveFailure();
@@ -274,7 +277,7 @@ let menuOpen=false;
 let quiet=false;
 let taskFilter={role:'All roles',stage:'All statuses'};
 let horizonQuery='';
-const taskPages={actions:0,decide:0,archive:0};
+const taskPages={actions:0,decide:0,archive:0,history:0,papers:0,notes:0};
 const taskPageSize=40;
 let readFilter='All';
 let pipelineFilter='Publications & conferences';
@@ -491,8 +494,15 @@ function readingView() {
   const count=state.reading.filter(item=>item.stage==='Synthesized').length;
   const progress=state.reading.length?'<div class="synthesis-progress"><p class="meta">'+e(count)+' of '+e(state.reading.length)+' references synthesized</p><progress aria-label="References synthesized" value="'+count+'" max="'+state.reading.length+'"></progress></div>':'';
   const notes=[...state.notes].sort((a,b)=>a.title.localeCompare(b.title));
-  const readingRows=items.map(item=>{
-    const related=notes.filter(n=>n.paper===item.id);
+  const byPaper=new Map(),references=new Map(state.reading.map(r=>[r.id,r]));
+  const milestones=new Map(state.milestones.map(m=>[m.id,m]));
+  for(const n of notes){
+    if(!byPaper.has(n.paper))byPaper.set(n.paper,[]);
+    byPaper.get(n.paper).push(n);
+  }
+  const due=reviewPanel();
+  const readingRows=pagedTaskList(items,'papers','references',item=>{
+    const related=byPaper.get(item.id)||[];
     const citation=txt([item.authors,item.year].filter(Boolean).join(' · '));
     return '<div class="list-row"><div class="grow"><h4>'+e(item.title)+'</h4>'+citation+
     '<div class="inline wrap-inline compact">'+badge(item.stage,'neutral')+(item.zotero?badge('Zotero','neutral'):'')+
@@ -501,16 +511,16 @@ function readingView() {
     (item.stage==='Synthesized'?(item.recallNote?button('Practice recall','review-paper',item.id,'ghost','book'):''):button('Mark read','recall-paper',item.id,'secondary','check'))+'</div>'+
     related.map(n=>'<div class="reading-note">'+button(n.title,'edit',frag('notes',n.id),'ghost','link')+'</div>').join('')+'</div>'+
     '<div class="row-actions">'+iconButton('Add linked note','link','paper-note',item.id)+edit('reading',item)+'</div></div>';
-  }).join('');
+  });
   return heading('Library','Papers, books and notes for your research.',button('Add reference','new','reading','primary','plus'))+
     '<div class="inline wrap-inline" style="margin-bottom:15px">'+button('Import BibTeX','bib-import','','secondary','download')+button('Zotero sync','zotero','','secondary','link')+'</div>'+
     filters(['All',...readStages],readFilter,'read-filter')+'<div class="grid">'+panel('Reading queue',progress+(readingRows||empty('Add or import a reference to start triage.')))+
-    '<div class="stack">'+(reviewPanel()?panel('Papers to review',reviewPanel(),{className:'subtle'}):'')+panel('Linked notes',notes.length?notes.map(n=>{
-      const linked=find('reading',n.paper), milestone=find('milestones',n.milestone);
+    '<div class="stack">'+(due?panel('Papers to review',due,{className:'subtle'}):'')+panel('Linked notes',notes.length?pagedTaskList(notes,'notes','notes',n=>{
+      const linked=references.get(n.paper), milestone=milestones.get(n.milestone);
       return listRow(n.title,txt(n.body,'format small')+txt(n.question?'Research question · '+n.question:'')+
         '<div class="inline wrap-inline">'+(linked?button(linked.title,'edit',frag('reading',linked.id),'ghost','book'):'')+
         (milestone?button(milestone.title,'edit',frag('milestones',milestone.id),'ghost','flag'):'')+'</div>',edit('notes',n));
-    }).join(''):empty('Link a paper to a chapter, milestone, or research question.'),{action:button('Add note','new','notes','secondary','plus')})+'</div></div>';
+    }):empty('Link a paper to a chapter, milestone, or research question.'),{action:button('Add note','new','notes','secondary','plus')})+'</div></div>';
 }
 const isGrant = item => ['Grant','Fellowship'].includes(item.kind);
 function prepEntries(item) {
@@ -577,14 +587,15 @@ function stats(items) {
 }
 function logView() {
   const items=state.logs.filter(x=>logFilter==='All entries'||(logFilter==='Outcomes'&&x.researchOutcome)||(logFilter==='CV'&&cvKinds.includes(x.kind))||(logFilter==='Learning & setbacks'&&['Learning','Negative result','Reflection'].includes(x.kind))||(logFilter==='Effort'&&num(x.minutes)>0)).sort(recentOrder);
+  const monday=startOfWeek(),current=today();
   return heading('Review','',button('Add log entry','new','logs','secondary','plus'))+
     outcomePanel()+
-    stats(state.logs.filter(item=>thisWeek(item.date)))+
+    stats(state.logs.filter(item=>item.date>=monday&&item.date<=current))+
     filters(['All entries','Outcomes','Effort','Learning & setbacks','CV'],logFilter,'log-filter')+
-    panel(logFilter==='CV'?'Academic CV':'Progress history',items.map(item=>listRow(item.title,'<div class="task-meta">'+badge(item.researchOutcome||item.kind,item.kind==='Negative result'||(item.researchOutcome==='Obstruction'&&!item.outcomeResolved)?'wait':'')+
+    panel(logFilter==='CV'?'Academic CV':'Progress history',pagedTaskList(items,'history','entries',item=>listRow(item.title,'<div class="task-meta">'+badge(item.researchOutcome||item.kind,item.kind==='Negative result'||(item.researchOutcome==='Obstruction'&&!item.outcomeResolved)?'wait':'')+
       '<time class="meta">'+e(displayDate(item.date,{month:'short',day:'numeric',year:'numeric'}))+'</time>'+
       (item.minutes?'<span class="meta">'+e(minutesLabel(item.minutes))+'</span>':'')+(item.words?'<span class="meta">'+e(item.words)+' words</span>':'')+(item.private?badge('Private','neutral'):'')+
-      '</div>'+txt(item.details,'format small')+outcomeLogDetail(item)+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button('Plan next block','resume-project',item.id,'ghost','calendar'):''),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
+      '</div>'+txt(item.details,'format small')+outcomeLogDetail(item)+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button('Plan next block','resume-project',item.id,'ghost','calendar'):''),edit('logs',item)))||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
 }
 function focusView() {
   const words=state.logs.filter(item=>item.kind==='Writing');
@@ -678,6 +689,7 @@ function syncMobileMenu() {
 mobileMenuMedia.addEventListener('change',syncMobileMenu);
 function render() {
   syncTimerChime(state.focus);
+  if(state.focus.status==='running')queueMicrotask(armClock);
   const previous=rememberWorkspaceFocus();
   renderWorkspace();
   allQuickTaskPreviews();
@@ -685,6 +697,7 @@ function render() {
   syncMobileMenu();
   restoreWorkspaceFocus(previous);
 }
+let lastShell='';
 function renderWorkspace() {
   refreshBoard(state);
   const nextMode=availableMode();
@@ -717,12 +730,17 @@ function renderWorkspace() {
     workspace.innerHTML='<main id="main" class="main" tabindex="-1">'+(viewMode==='shield'?shieldView():viewMode==='incubation'?incubationView(state.support.incubation):researchRoomView())+'</main>';
     return;
   }
-  workspace.innerHTML='<div class="shell">'+nav()+'<div class="body">'+header()+
+  const shell='<div class="shell">'+nav()+'<div class="body">'+header()+
     (menuOpen?'<button class="side-scrim mobile-only" type="button" data-action="menu" aria-label="Close menu" tabindex="-1"></button>':'')+
-    '<main id="main" class="main" tabindex="-1">'+(!stored?'<div class="callout warning storage-warning">'+e(storageIssue)+'<div class="inline wrap-inline compact">'+button('Download backup','backup','','secondary','download')+(storageRaw!==null?button('Load saved workspace','reload-storage','','secondary'):'')+'</div></div>':'')+
+    '<main id="main" class="main" tabindex="-1">';
+  const content=(!stored?'<div class="callout warning storage-warning">'+e(storageIssue)+'<div class="inline wrap-inline compact">'+button('Download backup','backup','','secondary','download')+(storageRaw!==null?button('Load saved workspace','reload-storage','','secondary'):'')+'</div></div>':'')+
     (exampleWorkspace?'<div class="callout">Example workspace <a class="inline-link" href="?">Open my workspace</a></div>':'')+
     (starterOnly?'<div class="callout">This browser had only the starter example. If you expected your work, check recovery.'+
-      '<div class="compact">'+button('Recover workspace','recover-workspace','','secondary')+'</div></div>':'')+(active==='pipeline'?'':contextNavigation())+views[active]()+'</main></div></div>';
+      '<div class="compact">'+button('Recover workspace','recover-workspace','','secondary')+'</div></div>':'')+(active==='pipeline'?'':contextNavigation())+views[active]();
+  const main=lastShell===shell&&workspace.querySelector('.shell #main');
+  if(main)main.innerHTML=content;
+  else workspace.innerHTML=shell+content+'</main></div></div>';
+  lastShell=shell;
 }
 function go(page) {
   if (!views[page]||shieldOn()||(researchLock&&page!=='focus')) return;
@@ -1694,9 +1712,9 @@ const actions={
   'task-filter':value=>{taskFilter.stage=value;taskPages.actions=0;render();},
   'task-page':changeTaskPage,
   'waiting-tasks':()=>openHorizon('Waiting'),
-  'read-filter':value=>{readFilter=value;render();},
+  'read-filter':value=>{readFilter=value;taskPages.papers=0;render();},
   'pipeline-filter':value=>{pipelineFilter=value;render();},
-  'log-filter':value=>{logFilter=value;render();},
+  'log-filter':value=>{logFilter=value;taskPages.history=0;render();},
   'pick-focus':pickFocus,
   'focus-task':openFocusTask,
   'toggle-task':toggleTask,
@@ -1929,7 +1947,7 @@ if(pilotLaunch&&state.support.pilot&&(today()<state.support.pilot.start||today()
 window.addEventListener('pagehide',()=>{closeTimerChime(timerChime);leaveRoom(false);});
 window.addEventListener('pageshow',event=>{if(event.persisted){timerTick();render();}});
 window.addEventListener('storage',event=>{
-  if(event.key!==STORE&&event.key!==null) return;
+  if(window.quodAccount?.device||event.key!==STORE&&event.key!==null) return;
   if(event.newValue===storageRaw) return;
   if(event.newValue){
     try{
@@ -1950,9 +1968,22 @@ if(window.quodAccount){
   window.quodValidateWorkspace=raw=>validated(JSON.parse(raw));
   window.quodCurrentWorkspace=()=>JSON.stringify(state);
   window.quodCloseRecovery=()=>recoveryDb?.then(db=>db.close()).catch(()=>{});
-  window.quodDeviceSaved=()=>stored&&!loadError;
+  window.quodDeviceSaved=()=>stored&&!loadError&&!workspaceStore.failed;
+  window.quodReviewVersion=raw=>previewRestore(validated(JSON.parse(raw)));
+  if(window.quodAccount.device){
+    workspaceStore.onFailure=()=>{
+      stored=false;
+      storageIssue='Could not save on this device. Download a backup before closing.';
+      window.quodAccount.onSaveFailure();
+      notify(storageIssue);
+    };
+    window.addEventListener('beforeunload',event=>{
+      if(!workspaceStore.pending&&!workspaceStore.failed)return;
+      event.preventDefault();event.returnValue=true;
+    });
+  }
   window.quodApplyCloud=(raw,expected)=>{
-    if(!stored||loadError||checkingRecovery||recoveryAvailable||storageRaw!==expected||localStorage.getItem(STORE)!==expected) return false;
+    if(!stored||loadError||checkingRecovery||recoveryAvailable||storageRaw!==expected||workspaceStore.getItem(STORE)!==expected) return false;
     if(document.querySelector('dialog[open]')||state.focus.status==='running'||room) return false;
     const editing=Array.from(workspace.querySelectorAll('input,textarea,select,[contenteditable="true"]')).some(control=>{
       if(control===document.activeElement||control.isContentEditable) return true;
@@ -1962,7 +1993,7 @@ if(window.quodAccount){
     });
     if(editing) return false;
     const incoming=validated(JSON.parse(raw));
-    localStorage.setItem(STORE,raw);
+    workspaceStore.setItem(STORE,raw);
     storageRaw=raw;
     state=incoming;
     researchLock=state.support.researchLock;
@@ -1971,7 +2002,10 @@ if(window.quodAccount){
   };
 }
 render();
-if(!loadError&&(!staticPilotHost||exampleWorkspace||storageRaw!==null&&!starterOnly)){save(); if(!stored) render();}
+if(!loadError&&(!staticPilotHost||exampleWorkspace||storageRaw!==null&&!starterOnly)){
+  if(window.quodAccount?.device&&storageRaw!==null)rememberWorkspace(storageRaw);
+  else {save();if(!stored)render()}
+}
 const offerPilot=()=>{};
 if(checkingRecovery){
   getRecoveryOptions().then(copies=>{
@@ -1982,6 +2016,17 @@ if(checkingRecovery){
     offerPilot();
   });
 } else offerPilot();
-if(!loadError) clockTick();
-setInterval(clockTick,500);
+let tickHandle,tickDue=0;
+function armClock(){
+  const busy=state.focus.status==='running'||state.support.incubation||room||bufferUntil>Date.now();
+  const delay=busy?500:Math.min(15000,60000-Date.now()%60000);
+  if(tickDue>Date.now()&&tickDue<=Date.now()+delay)return;
+  clearTimeout(tickHandle);
+  tickDue=Date.now()+delay;
+  tickHandle=setTimeout(()=>{tickDue=0;clockTick();armClock()},delay);
+}
+if(!loadError){clockTick();armClock()}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){clockTick();armClock()}});
+document.addEventListener('click',()=>queueMicrotask(armClock));
+document.addEventListener('submit',()=>queueMicrotask(armClock));
 if(location.protocol!=='file:'&&'serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});

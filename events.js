@@ -286,21 +286,58 @@ async function scan(u){
  if(target.protocol!=='https:'||target.username||target.password||target.search||target.hash||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(target.hostname)||/\.(local|internal|localhost)$/i.test(target.hostname))throw Error();
  const r=await fetch(target,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(9000)});
  if(!r.ok||Number(r.headers.get('content-length'))>2000000)throw Error();
- return extract((await r.text()).slice(0,2000000));
+ const reader=r.body?.getReader();
+ if(!reader)return extract((await r.text()).slice(0,2000000));
+ let total=0,body='';
+ const decoder=new TextDecoder();
+ while(true){
+  const part=await reader.read();
+  if(part.done)break;
+  total+=part.value.byteLength;
+  if(total>2000000){await reader.cancel();throw Error('Page too large')}
+  body+=decoder.decode(part.value,{stream:true});
+ }
+ return extract(body+decoder.decode());
 }
-let scans=new Map();
+const scans=new Map(),checked=new Map(),queue=[],pending=new Set();
+let running=0;
+function refresh(){
+ const now=Date.now();
+ for(const [url,stamp] of checked)if(now-stamp>=3600000){checked.delete(url);scans.delete(url)}
+}
+const watched=x=>!inactive(x)&&!done(x)&&x.watch&&x.url&&x.officialChecked!==today();
 function monitor(){
  for(const x of [...state.events,...grants()]){
-  if(inactive(x)||done(x)||!x.watch||!x.url||scans.has(x.url))continue;
-  scans.set(x.url,'Checking…');
-  scan(x.url).then(s=>scans.set(x.url,s||'No dates found')).catch(()=>scans.set(x.url,'Check manually')).finally(()=>{
-   if(!modal.open&&document.querySelector('[data-action="acTab"]'))render();
+  if(!watched(x)||scans.has(x.url)||pending.has(x.url))continue;
+  pending.add(x.url);queue.push(x.url);
+ }
+ pump();
+}
+function pump(){
+ while(queue.length&&running<3&&active==='pipeline'){
+  const url=queue.shift();
+  if(![...state.events,...grants()].some(x=>x.url===url&&watched(x))){pending.delete(url);continue}
+  running++;
+  scan(url).then(s=>s||'No dates found',()=> 'Check manually').then(value=>{
+    if(!scans.has(url)){scans.set(url,value);checked.set(url,Date.now())}
+    pending.delete(url);running--;
+    if(active==='pipeline'){
+      for(const node of document.querySelectorAll('[data-ac-status]')){
+        if(node.dataset.acStatus===url)node.textContent=scanLabel(url,node.dataset.snapshot);
+      }
+    }
+    pump();
   });
  }
 }
+function scanLabel(url,snapshot){
+ const r=scans.get(url);
+ if(!r)return pending.has(url)?'Checking…':'';
+ return ['Check manually','No dates found'].includes(r)?r:r===snapshot?'Dates unchanged':snapshot?'Changes to review':'Review detected dates';
+}
 function status(x){
- const r=scans.get(x.url);
- return !x.watch||!r?'':note(['Checking…','Check manually','No dates found'].includes(r)?r:r===x.snapshot?'Dates unchanged':x.snapshot?'Changes to review':'Review detected dates');
+ if(!x.watch||!x.url||(!scans.has(x.url)&&!pending.has(x.url)))return '';
+ return '<div class="ac-note" data-ac-status="'+e(x.url)+'" data-snapshot="'+e(x.snapshot||'')+'">'+e(scanLabel(x.url,x.snapshot))+'</div>';
 }
 function result(s){
  const out=$('#acResult',modal);
@@ -452,7 +489,7 @@ const actions={
  acCheck:async()=>{
   const u=$('[name=url]',modal).value.trim(),d=draft,output=$('#acResult',modal);
   output.textContent='Checking…';
-  try{const s=await scan(u);if(draft===d&&$('[name=url]',modal)?.value.trim()===u){scans.set(u,s);result(s)}}
+  try{const s=await scan(u);if(draft===d&&$('[name=url]',modal)?.value.trim()===u){scans.set(u,s);checked.set(u,Date.now());result(s)}}
   catch{output.textContent='Could not read this page. Paste its announcement below.'}
  }
 };
@@ -478,5 +515,5 @@ function linkOld(x){
  const y=state.events.find(y=>y.submission===x.id);
  return y?button('Open event','acEdit',key(y),'ghost'):button('Plan attendance','acOld',x.id,'ghost');
 }
-return {actions,edit,linkOld,refresh:()=>{scans.clear()},view:()=>{monitor();return view()},todayLine,calendar,save};
+return {actions,edit,linkOld,refresh,view:()=>{monitor();return view()},todayLine,calendar,save};
 })();

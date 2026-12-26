@@ -11,6 +11,12 @@
       <div class="login-links"><button class="btn ghost" type="button" id="toggle-signup">Create account</button>
       <button class="btn ghost" id="email-link" type="submit" value="link">Send sign-in link</button></div>
     </form>
+    <form id="verify-login" hidden>
+      <select aria-label="Authenticator" name="factor"></select>
+      <label class="field">Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+      <button class="btn primary" type="submit">Verify code</button>
+      <button class="btn ghost" type="button" id="cancel-login">Sign out</button>
+    </form>
     <button type="button" class="btn ghost" id="continue-guest">Continue on this device</button>
     <button type="button" class="btn secondary" id="retry-open" hidden>Try again</button>
   </div>
@@ -40,6 +46,21 @@
       <button type="button" class="btn secondary" id="open-cloud">Download this copy and open cloud version</button>
     </div>
     <details id="account-password"><summary>Set or change password</summary><form id="set-password"><label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label><button class="btn secondary">Save password</button><p id="password-status" role="status"></p></form></details>
+    <details id="two-factor" hidden><summary>Two-step sign-in</summary>
+      <p role="status" id="factor-status"></p>
+      <button type="button" class="btn secondary" id="manage-factor" disabled>Set up an authenticator</button>
+      <form id="setup-factor" hidden>
+        <img id="factor-qr" width="172" height="172" alt="Scan this code in your authenticator app">
+        <label class="field">Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+        <button class="btn primary" type="submit">Enable two-step sign-in</button>
+      </form>
+    </details>
+    <details id="cloud-history" hidden><summary>Version history</summary>
+      <p>Quod keeps 20 recent versions and a daily checkpoint for up to 14 days in your account database. Download your current workspace for an independent backup.</p>
+      <p id="history-message" role="status"></p>
+      <label class="field">Saved version<select id="cloud-version"></select></label>
+      <button type="button" class="btn secondary" id="review-version" disabled>Review version</button>
+    </details>
     <h3>Bring over your pilot workspace</h3>
     <p>On the original device, open the <a href="https://andreataccani.github.io/quod-phd-pilot/app.html" target="_blank" rel="noopener">original pilot</a> and choose Settings &amp; export → JSON backup. Import that file here to review it before restoring.</p>
     <div class="account-buttons">

@@ -1,3 +1,4 @@
+import {durability,performanceChecks} from './durability.mjs';
 import {chromium} from 'playwright-core';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
@@ -9,12 +10,13 @@ import assert from 'node:assert/strict';
 const owner=randomUUID(), other=randomUUID();
 const identities=new Map(), codes=new Map(), rows=new Map();
 const users=new Map([['first@example.test',{id:owner,password:'test-password',confirmed:true}],['second@example.test',{id:other,password:'test-password',confirmed:true}]]);
-const requests={signup:0,password:0,otp:0};
-const authUser=(email,record)=>({id:record.id,email,app_metadata:{},user_metadata:{},aud:'authenticated',created_at:new Date().toISOString(),email_confirmed_at:record.confirmed?new Date().toISOString():undefined});
-function sessionFor(email,record){
+const requests={signup:0,password:0,otp:0,reads:0,heads:0,patches:0,deltas:0};
+const history=new Map();
+const authUser=(email,record)=>({id:record.id,email,factors:record.factors||[],app_metadata:{},user_metadata:{},aud:'authenticated',created_at:new Date().toISOString(),email_confirmed_at:record.confirmed?new Date().toISOString():undefined});
+function sessionFor(email,record,aal='aal1'){
   const user=authUser(email,record);
   const encode=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url');
-  const token=[encode({alg:'HS256',typ:'JWT'}),encode({sub:user.id,exp:Math.floor(Date.now()/1000)+3600}),encode('local-test')].join('.');
+  const token=[encode({alg:'HS256',typ:'JWT'}),encode({aal,sub:user.id,exp:Math.floor(Date.now()/1000)+3600}),encode('local-test')].join('.');
   identities.set(token,user);
   return {access_token:token,refresh_token:randomUUID(),token_type:'bearer',expires_in:3600,user};
 }
@@ -63,12 +65,49 @@ const server=createServer(async(req,res)=>{
     if(url.pathname.startsWith('/auth/')||url.pathname.startsWith('/rest/')){
       const user=identities.get(req.headers.authorization?.replace(/^Bearer /,''));
       if(!user) return json({},401);
-      if(url.pathname==='/auth/v1/user') return json(user);
+      const record=users.get(user.email);
+      if(url.pathname==='/auth/v1/user') return json(authUser(user.email,record));
+      if(url.pathname==='/auth/v1/factors'){
+        const id=randomUUID();
+        record.factors=[{id,factor_type:'totp',status:'unverified',friendly_name:'Quod'}];
+        return json({id,type:'totp',totp:{qr_code:'<svg xmlns="http://www.w3.org/2000/svg"></svg>'}});
+      }
+      if(url.pathname.endsWith('/challenge'))return json({id:randomUUID(),type:'totp',expires_at:Math.round(Date.now()/1000)+60});
+      if(url.pathname.endsWith('/verify')){
+        if(body.code!=='123456')return json({msg:'Wrong example code'},400);
+        record.factors[0].status='verified';
+        return json(sessionFor(user.email,record,'aal2'));
+      }
       if(url.pathname==='/auth/v1/logout') return json({});
       const row=rows.get(user.id);
-      if(req.method==='GET') return json(row?[row]:[]);
+      if(url.pathname==='/rest/v1/quod_workspace_versions'){
+        const versions=history.get(user.id)||[];
+        if(url.searchParams.get('revision'))return json(versions.find(v=>v.revision===Number(url.searchParams.get('revision').slice(3))));
+        return json(versions.map(({revision,saved_at})=>({revision,saved_at})).reverse());
+      }
+      if(req.method==='GET'){
+        if(url.searchParams.get('select')==='revision'){requests.heads++;return json(row?[{revision:row.revision}]:[])}
+        requests.reads++;return json(row?[row]:[]);
+      }
+      if(url.pathname.endsWith('/quod_workspace_changes')){
+        requests.deltas++;
+        const old=(history.get(user.id)||[]).find(x=>x.revision===body.since_revision);
+        if(!old)return json(null);
+        const before=JSON.parse(old.document),after=JSON.parse(row.document);
+        return json({revision:row.revision,fields:Object.fromEntries(Object.entries(after).filter(([k,v])=>JSON.stringify(before[k])!==JSON.stringify(v))),removed:[]});
+      }
       if(body.account_id!==user.id) return json({},403);
       if((row?.revision||0)!==body.expected_revision) return json(null);
+      if(body.changes){
+        requests.patches++;
+        const doc={...JSON.parse(row.document),...body.changes.fields};
+        for(const [key,edits] of Object.entries(body.changes.records)){
+          const map=new Map([...doc[key],...edits.changed].map(r=>[r.id,r]));
+          doc[key]=(edits.order||doc[key].map(r=>r.id)).map(id=>map.get(id));
+        }
+        body.contents=JSON.stringify(doc);
+      }
+      if(row)history.set(user.id,[...(history.get(user.id)||[]),{...row,saved_at:new Date().toISOString()}]);
       const next={revision:body.expected_revision+1,document:body.contents};
       rows.set(user.id,next);return json(next.revision);
     }
@@ -77,16 +116,19 @@ const server=createServer(async(req,res)=>{
     }
     const file=resolve('dist','.'+(url.pathname==='/'?'/index.html':url.pathname==='/app'?'/app.html':url.pathname));
     const data=await readFile(file);
-    res.writeHead(200,{'Content-Type':types[extname(file)]||'text/plain'}).end(data);
+    res.writeHead(200,{'Content-Type':types[extname(file)]||'text/plain','Content-Security-Policy':policy}).end(data);
   }catch{res.writeHead(404).end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
-let browser;
+let browser,policy;
 try{
   execFileSync(process.execPath,['accounts/build.mjs'],{env:{...process.env,SUPABASE_URL:origin,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_localtest'}});
+  policy=(await readFile('dist/_headers','utf8')).match(/Content-Security-Policy: (.+)/)[1];
   const executablePath=process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':undefined);
   browser=await chromium.launch({executablePath});
+  await durability(browser,origin);
+  await performanceChecks(browser,origin);
   async function login(page,email){
     await page.goto(origin+'/app.html?signin=1');
     await page.getByLabel('Email address').fill(email);
@@ -108,6 +150,12 @@ try{
   await p.locator('[data-action=restore-confirm]').click();
   await p.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Saved to your account');
   assert.equal(JSON.parse(rows.get(owner).document).projects[0].title,'Private paper');
+  const initialReads=requests.reads,initialHeads=requests.heads;
+  await p.locator('#account-menu').click();
+  await p.locator('#sync-now').click();
+  await p.waitForFunction(()=>document.querySelector('#sync-status').textContent==='Saved to your account');
+  assert.ok(requests.heads>initialHeads);assert.equal(requests.reads,initialReads);
+  await p.locator('#account-close').click();
   await login(q,'first@example.test');
   assert.equal(await q.evaluate(()=>state.projects[0].title),'Private paper');
   await p.evaluate(async()=>{await navigator.serviceWorker.ready;});
@@ -138,6 +186,14 @@ try{
   assert.equal(JSON.parse(rows.get(owner).document).projects[0].title,'Second offline draft');
   await q.reload();
   await q.locator('#account-menu').waitFor();
+  assert.equal(await q.evaluate(()=>state.projects[0].title),'Second offline draft');
+  assert.ok(requests.patches>0);assert.ok(requests.deltas>0);
+  await q.locator('#account-menu').click();
+  await q.locator('#cloud-history summary').click();
+  await q.locator('#cloud-version option').first().waitFor({state:'attached'});
+  await q.locator('#review-version').click();
+  await q.locator('[data-action=restore-confirm]').waitFor();
+  await q.keyboard.press('Escape');
   assert.equal(await q.evaluate(()=>state.projects[0].title),'Second offline draft');
   const duplicate=await a.newPage();
   await duplicate.goto(origin+'/app');
@@ -199,7 +255,7 @@ try{
   await guestPage.locator('#account-menu').click();
   await guestPage.locator('#guest-sign-in').click();
   await guestPage.locator('#toggle-signup').click();
-  const guestBefore=await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1'));
+  const guestBefore=await guestPage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1'));
   await guestPage.getByLabel('Email address').fill('signup@example.test');
   await guestPage.locator('#email-form input[name=password]').fill('short');
   const beforeValidation=requests.signup;
@@ -212,7 +268,7 @@ try{
   await guestPage.getByLabel('Email address').fill('signup@example.test');
   await guestPage.locator('#email-submit').click();
   await guestPage.getByText('Check your inbox to confirm your account. If you already have an account, sign in.',{exact:true}).waitFor();
-  assert.equal(await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1')),guestBefore,'Signup must keep the original guest workspace');
+  assert.equal(await guestPage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1')),guestBefore,'Signup must keep the original guest workspace');
   const newOwner=users.get('signup@example.test').id;
   assert.equal(rows.has(newOwner),false,'Unconfirmed signup must not create cloud work');
   await guestPage.goto(origin+'/app?code='+codes.get('signup@example.test').code);
@@ -222,14 +278,15 @@ try{
   await guestContext.setOffline(true);
   await guestPage.locator('#import-guest').click();
   await guestPage.waitForFunction(()=>state.projects.length===1 && document.querySelector('#import-guest').disabled===false);
-  assert.notEqual(await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1')),null,'The guest source must remain until cloud saving succeeds');
+  assert.notEqual(await guestPage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1')),null,'The guest source must remain until cloud saving succeeds');
   await guestPage.locator('#import-guest').click();
   assert.equal(await guestPage.evaluate(()=>state.projects.length),1,'Retrying an offline transfer must not duplicate records');
   await guestPage.reload();
   await guestPage.waitForFunction(()=>typeof state!=='undefined' && state.projects[0]?.title==='Guest paper');
-  assert.notEqual(await guestPage.evaluate(()=>localStorage.getItem('quod.guest.v1')),null);
+  assert.notEqual(await guestPage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1')),null);
   await guestContext.setOffline(false);
-  await guestPage.waitForFunction(()=>localStorage.getItem('quod.guest.v1')===null);
+  await guestPage.waitForFunction(()=>document.querySelector('#guest-transfer').hidden && document.querySelector('#sync-status').textContent==='Saved to your account');
+  assert.equal(await guestPage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1')),null);
   const imported=JSON.parse(rows.get(newOwner).document);
   assert.equal(imported.projects[0].title,'Guest paper');
   assert.equal(imported.settings.researchStage,'mid');
@@ -282,7 +339,7 @@ try{
     state.tasks.push({id:'dangling-task',title:'Disconnected guest task',project:'missing-project',milestone:'cloud-milestone',role:'Research',status:'Next',minutes:30});
     commit();
   });
-  const failureGuest=await failurePage.evaluate(()=>localStorage.getItem('quod.guest.v1'));
+  const failureGuest=await failurePage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1'));
   await failurePage.locator('#account-menu').click();
   await failurePage.locator('#guest-sign-in').click();
   await failurePage.locator('#toggle-signup').click();
@@ -291,13 +348,13 @@ try{
   await failurePage.locator('#email-submit').click();
   await failurePage.getByText('Check your inbox to confirm your account. If you already have an account, sign in.',{exact:true}).waitFor();
   assert.equal(await failurePage.locator('#account-gate').isVisible(),true);
-  assert.equal(await failurePage.evaluate(()=>localStorage.getItem('quod.guest.v1')),failureGuest);
+  assert.equal(await failurePage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1')),failureGuest);
   for(const [email,message] of [['limited@example.test','Too many requests. Wait before trying again.'],['unavailable@example.test','Signup is temporarily unavailable']]){
     await failurePage.getByLabel('Email address').fill(email);
     await failurePage.locator('#email-submit').click();
     await failurePage.getByText(message,{exact:true}).waitFor();
     assert.equal(await failurePage.locator('#email-submit').isEnabled(),true);
-    assert.equal(await failurePage.evaluate(()=>localStorage.getItem('quod.guest.v1')),failureGuest);
+    assert.equal(await failurePage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1')),failureGuest);
   }
   await failurePage.locator('#toggle-signup').click();
   await failurePage.getByLabel('Email address').fill('first@example.test');
@@ -308,7 +365,8 @@ try{
   const priorCloud=JSON.parse(rows.get(owner).document);
   assert.equal(priorCloud.projects.length,1);
   await failurePage.locator('#import-guest').click();
-  await failurePage.waitForFunction(()=>localStorage.getItem('quod.guest.v1')===null);
+  await failurePage.waitForFunction(()=>document.querySelector('#guest-transfer').hidden && document.querySelector('#sync-status').textContent==='Saved to your account');
+  assert.equal(await failurePage.evaluate(async()=>(await import('/device.js')).readDevice('quod.guest.v1')),null);
   const merged=JSON.parse(rows.get(owner).document);
   assert.equal(merged.projects.length,2);
   assert.equal(merged.projects.find(project=>project.id==='paper').title,'Second offline draft','Guest import must not replace the existing account project');
@@ -334,6 +392,23 @@ try{
   await immediatePage.locator('#email-submit').click();
   await immediatePage.waitForFunction(()=>window.quodAccount && !window.quodAccount.guest && typeof state!=='undefined');
   assert.equal(await immediatePage.locator('#account-email').textContent(),'immediate@example.test');
+  await immediatePage.locator('#account-menu').click();
+  await immediatePage.locator('#two-factor summary').click();
+  await immediatePage.locator('#manage-factor').click();
+  await immediatePage.locator('#setup-factor input').fill('123456');
+  await immediatePage.locator('#setup-factor button').click();
+  await immediatePage.getByText('Two-step sign-in is on.',{exact:true}).waitFor();
+  await immediatePage.locator('#sign-out').click();
+  await immediatePage.getByLabel('Email address').fill('immediate@example.test');
+  await immediatePage.locator('#email-form input[name=password]').fill('test-password');
+  await immediatePage.locator('#email-submit').click();
+  await immediatePage.locator('#verify-login input').fill('000000');
+  await immediatePage.locator('#verify-login button[type=submit]').click();
+  await immediatePage.getByText(/Could not verify the code/).waitFor();
+  assert.equal(await immediatePage.locator('#workspace main').count(),0);
+  await immediatePage.locator('#verify-login input').fill('123456');
+  await immediatePage.locator('#verify-login button[type=submit]').click();
+  await immediatePage.locator('#account-menu').waitFor();
   assert.deepEqual(errors,[]);
   console.log('Local auth fixture passed: guest persistence, explicit additive transfer with linked records, password signup/confirmation, immediate signup, duplicate accounts, validation/errors, existing workspace preservation, email links, backup import, cross-device saves, offline reload, conflict recovery, and account isolation. Real email delivery and production authentication were not exercised.');
 }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

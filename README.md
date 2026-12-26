@@ -4,7 +4,7 @@ Quod is a planning workspace for doctoral researchers. Open **Today**, write a t
 
 ## Working in Quod
 
-- **Today** shows the next task, quick task entry, the day's plan, research time, and the focus timer. The five main sections are Today, Projects, Library, Calendar, and Progress. Supporting tools remain available through contextual navigation and More tools.
+- **Today** shows the next task, quick task entry, the day's plan, research time, and the focus timer. The four main sections are Today, Research, Plan and Review. Library, Programma and Academic pipeline are available under Tools. Supporting tools remain available through contextual navigation and More tools.
 - **Timer sound** plays two notes when a focus session or break reaches its deadline. Keep Quod open in an unmuted tab with the device awake. A closed browser keeps the saved deadline and Quod catches up on reopening. If the countdown is still running, choose **Enable sound in this tab** to hear it there. The checkbox in **Timer settings** turns the chime off.
 - **Quick tasks** need only a title. Text such as `Read one section tomorrow for 30 minutes` supplies a date, duration, and work type. The preview shows the interpretation before saving; Adjust details overrides it. Save for later leaves the task unscheduled. The `C` shortcut opens the same form.
 - **Editable defaults** let people start immediately. Duration estimates learn from at least three comparable completed tasks with recorded time. Research budgets and teaching estimates use recorded history when sufficient data exists. Explicit dated budgets and daily totals take precedence. Capacity is advice and does not prevent someone from adding or starting work.
@@ -19,6 +19,16 @@ After signing in or creating an account, open **Account** to review guest record
 
 **Account → Import pilot backup** also accepts a JSON export from the original pilot and shows a preview. The app keeps unuploaded edits on the device. When two devices edit different versions of the same workspace, Quod offers a download of the device copy before loading the cloud copy. The example uses separate browser storage.
 
+## Storage, synchronization and recovery
+
+The Cloudflare account build uses IndexedDB. On first opening an existing device workspace, it writes the legacy document and sync checkpoint in one transaction, verifies both, then removes the original localStorage entries. Don't clear site data during an upgrade. Export a JSON backup before changing devices, origins or application versions.
+
+Signed-in accounts still use the version-1 document and the existing revision-checked save function. The application polls for the revision while visible, downloads changed collections, and uploads changed records when practical. First sync, unavailable checkpoints and large replacements can use whole documents. The account limit is 8,000,000 bytes. A conflicting save preserves the device copy for download.
+
+Use **Account → Version history** to review and restore earlier cloud saves. The database keeps 20 recent revisions plus one daily checkpoint for up to 14 days. The same history covers the daily monitor. A JSON export is an independent backup. These revisions live in the workspace database and share its availability.
+
+**Account → Two-step sign-in** supports an authenticator app. Back up your authenticator before enrolling. The extra verification protects cloud access. Existing offline copies remain available on a signed-in device, so sign out after syncing on a shared device.
+
 ## Calendar
 
 Calendar shows planned tasks, meetings, deadlines, and imported `.ics` events in week or agenda view. Import previews events and warnings before saving; repeating an import updates recognized events rather than duplicating them. Imported events constrain suggested time slots. Import alone does not change task dates or research budgets; the available-time review applies a dated budget only when requested.
@@ -30,20 +40,20 @@ The importer handles timed and all-day events, UTC and IANA time zones, daily an
 ## Set up the account site
 
 1. Create or choose a Supabase project. A free project is sufficient for testing. In the SQL editor apply `supabase/migrations/202611230001_workspace.sql` once, or apply it with the Supabase migration CLI. The migration creates the workspace table, access policy and revision-checked save operation. A signed-in user can only read and write their own workspace.
-2. In Cloudflare Pages, connect this repository and select the branch containing this build. Use Node 24, the build command `npm run build` and output directory `dist`. The build needs `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from the same Supabase project. The public key starts with `sb_publishable_`. Only these two public settings belong in this build.
+   Apply `supabase/migrations/202612260001_workspace_history.sql` once after the first migration. This adds recovery points, incremental sync and checks for enrolled accounts. Existing clients remain compatible with the original document format.
+2. In Cloudflare Pages, connect this repository and select the branch containing this build. Use Node 24, the build command `npm run build` and output directory `dist`. The build needs `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from the same Supabase project. The public key starts with `sb_publishable_`. The optional public `TURNSTILE_SITE_KEY` enables the Turnstile widget. Pair it with the matching private key in Supabase Auth only. Keep all private credentials out of Pages and Git.
 3. In Supabase Authentication, enable email sign-in. Set Site URL to the deployed HTTPS origin and add its exact `/app.html` URL to the redirect allowlist. Cloudflare Pages serves HTML through extensionless routes, so also allow `/app`. Keep the default magic-link email template with `{{ .ConfirmationURL }}`.
 4. To deliver links to pilot participants, configure custom SMTP in Supabase using your verified sending domain. Keep the SMTP password in Supabase. For an invite-only pilot, disable new signups and provision the permitted accounts before handing out the URL.
 5. Verify delivery to a real test mailbox, open the link in the requesting browser, import a disposable pilot export, and sign in from another device to verify the saved project. Check the backup and retention settings for your chosen database plan before inviting people to rely on it.
 
 ## Local verification
 
-Use Node 24:
+Use Node 24. The production build runs the database and unit tests before packaging. The full local release command also exercises Chromium and accessibility checks.
 
 ```sh
 npm ci
 node node_modules/playwright-core/cli.js install chromium
-npm test
-npm run test:browser
+npm run test:release
 ```
 
 `npm test` covers PostgreSQL permissions and revision checks, task parsing, learned estimates, scheduling, and calendar import/export. `npm run test:browser` runs both account and workspace browser suites. Set `CHROME_PATH` only when supplying a different browser executable. `npm run test:workspace` runs the workspace suite on its own.

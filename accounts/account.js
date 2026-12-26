@@ -1,3 +1,8 @@
+import {verifyLogin,installFactors} from './factors.js';
+import {authGuard} from './auth.js';
+import {openDevice,readDevice} from './device.js';
+import {workspaceAPI} from './remote.js';
+import {installHistory} from './history.js';
 import {WorkspaceSync} from './sync.js';
 
 const el=id=>document.getElementById(id);
@@ -5,6 +10,7 @@ const gate=el('account-gate'), form=el('email-form'), bar=el('account-bar'), men
 const config=window.quodConfig;
 document.querySelector('.skip')?.setAttribute('href','#account-gate');
 const client=window.supabase.createClient(config.url,config.key,{auth:{flowType:'pkce'}});
+const guard=authGuard(config.turnstile,form);
 const query=new URLSearchParams(location.search);
 const demo=query.get('demo')==='1';
 const guestKey='quod.guest.v1';
@@ -20,6 +26,7 @@ function showGate(title,message,showForm=false,retry=false){
   el('gate-heading').textContent=title;
   el('gate-message').textContent=message;
   form.hidden=!showForm;
+  if(showForm)guard.show();
   el('retry-open').hidden=!retry;
   el('continue-guest').hidden=Boolean(owner);
   if(!gate.contains(document.activeElement)) el('gate-heading').focus();
@@ -50,7 +57,7 @@ async function loadWorkspace(){
 }
 function mountStatus(){
   const footer=el('workspace').querySelector('.sidebar-bottom');
-  if(footer) footer.replaceChildren(bar);
+  if(footer){if(bar.parentNode!==footer)footer.replaceChildren(bar)}
   else el('workspace').after(bar);
 }
 function setAccountMode(isGuest){
@@ -76,11 +83,12 @@ async function enterGuest(){
   for(const key of ['signin','code','error','error_description','error_code']) url.searchParams.delete(key);
   if(/access_token=|error=|type=recovery/.test(url.hash)) url.hash='';
   history.replaceState(null,'',url);
-  if(workspaceLoaded && guest) return loadWorkspace();
+  if(workspaceLoaded && guest){form.reset();return loadWorkspace()}
   const open=async()=>{
     setAccountMode(true);
-    window.quodAccount={key:guestKey,guest:true,mountStatus,
-      onSave:()=>status('Saved on this device'),
+    const device=await openDevice(guestKey);
+    window.quodAccount={key:guestKey,device,guest:true,mountStatus,
+      onSave:()=>{status('Saving on this device…');device.flush().then(()=>status('Saved on this device')).catch(()=>status('Download a backup before closing.'))},
       onSaveFailure:()=>status('Changes need a backup. Download your workspace from Account.')};
     status('Saved on this device');
     await loadWorkspace();
@@ -98,10 +106,10 @@ async function fingerprint(raw){
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
 }
-function reviewGuest(){
+async function reviewGuest(){
   if(guest||!window.quodValidateWorkspace) return;
   try{
-    guestSnapshot=localStorage.getItem(guestKey);
+    guestSnapshot=await readDevice(guestKey);
     const source=guestSnapshot&&window.quodValidateWorkspace(guestSnapshot);
     const counts=source?workCollections.filter(key=>source[key]?.length).map(key=>source[key].length+' '+workLabels[key]):[];
     if(source?.support?.captures?.length) counts.push(source.support.captures.length+' captured ideas');
@@ -221,9 +229,10 @@ async function finishGuestTransfer(){
     const finish=async()=>{
       const pending=guestTransferPending, saved=window.quodValidateWorkspace(sync.local);
       if(!includesGuestTransfer(saved,pending)) return;
-      const raw=localStorage.getItem(guestKey);
+      const device=await openDevice(guestKey);
+      const raw=device.getItem(guestKey);
       if(raw && await fingerprint(raw)===pending.hash){
-        localStorage.removeItem(guestKey);
+        await device.remove(raw);
         indexedDB.deleteDatabase(guestKey+'.recovery');
         el('guest-transfer-status').textContent='Your work is now saved to this account.';
       }else if(raw){
@@ -259,7 +268,7 @@ async function importGuest(){
     if(sync.busy) await sync.busy;
     if(sync.conflict) throw Error('Resolve the other saved version before adding your device work.');
     if(!window.quodDeviceSaved()) throw Error('Download or recover the current device copy before importing.');
-    if(localStorage.getItem(guestKey)!==guestSnapshot){reviewGuest();throw Error('The device work changed. Review the updated counts and try again.');}
+    if(await readDevice(guestKey)!==guestSnapshot){reviewGuest();throw Error('The device work changed. Review the updated counts and try again.');}
     const source=window.quodValidateWorkspace(guestSnapshot);
     const expected=sync.local;
     const current=window.quodValidateWorkspace(expected??window.quodCurrentWorkspace());
@@ -282,21 +291,6 @@ async function importGuest(){
     else await apply(true);
   }catch(error){notice.textContent=error.message||'Could not import. Both workspaces have been kept.';}
   finally{button.disabled=false;}
-}
-function apiFor(userId){
-  return {
-    async read(){
-      const {data,error}=await client.from('quod_workspaces').select('revision,document').eq('owner_id',userId).maybeSingle();
-      if(error) throw error;
-      return data;
-    },
-    async write(revision,document){
-      if(!window.quodDeviceSaved?.()) throw Error('Device copy needs recovery.');
-      const {data,error}=await client.rpc('quod_save_workspace',{account_id:userId,expected_revision:revision,contents:document});
-      if(error) throw error;
-      return data;
-    }
-  };
 }
 function schedule(){
   if(!sync||sync.closed) return;
@@ -321,28 +315,33 @@ async function enter(session){
   if(!navigator.locks) throw Error('Open Quod in a browser with Web Locks support.');
   await navigator.locks.request(key,{ifAvailable:true},async lock=>{
     if(!lock){showGate('Quod is open in another tab','Continue there, or close that tab and try again.',false,true);return;}
-    sync=new WorkspaceSync(localStorage,key,apiFor(owner),status);
+    const device=await openDevice(key);
+    sync=new WorkspaceSync(device,key,workspaceAPI(client,owner,()=>window.quodDeviceSaved?.()),status);
     await sync.sync(true);
-    window.quodAccount={key,mountStatus,onSave:schedule,onSaveFailure:()=>status('Changes need a backup. Download your workspace from Account.')};
+    window.quodAccount={key,device,mountStatus,onSave:schedule,onSaveFailure:()=>status('Changes need a backup. Download your workspace from Account.')};
     await loadWorkspace();
     sync.applyCloud=window.quodApplyCloud;
     try{
       const pending=JSON.parse(localStorage.getItem('quod.guest.transfer.v1.'+owner));
       if(pending&&typeof pending.hash==='string'&&pending.records&&Object.entries(pending.records).every(([key,ids])=>workCollections.includes(key)&&Array.isArray(ids))&&Array.isArray(pending.captures)&&(!pending.calendarIds||Array.isArray(pending.calendarIds))) guestTransferPending=pending;
     }catch{}
-    reviewGuest();
+    installHistory(sync,menu);
+    installFactors(client.auth,menu);
+    await reviewGuest();
     if(guestSnapshot&&sessionStorage.getItem('quod.reviewGuest')) menu.showModal();
     sessionStorage.removeItem('quod.reviewGuest');
-    if(sync.local && !sync.conflict && window.quodDeviceSaved()) sync.sync();
+    if(sync.local && !sync.conflict && window.quodDeviceSaved()&&await sync.hasLocalEdits())sync.sync();
     let lastCheck=Date.now();
-    setInterval(()=>{
-      if(!sync.closed && !document.hidden && Date.now()-lastCheck>=30000){
+    const check=()=>{
+      if(!signingOut&&!sync.closed&&!document.hidden&&Date.now()-lastCheck>=30000){
         lastCheck=Date.now();sync.sync();
       }
-    },5000);
+    };
+    setInterval(check,30000);
+    document.addEventListener('visibilitychange',check);
     window.addEventListener('online',()=>sync.sync());
     window.addEventListener('offline',()=>status('Offline · work stays on this device until it syncs.'));
-    window.addEventListener('focus',()=>{if(!signingOut)sync.sync();});
+    window.addEventListener('focus',check);
     await new Promise(()=>{});
   });
 }
@@ -355,6 +354,7 @@ async function start(){
     showGate('Sign in to Quod',error?'Your link could not be opened. Request a fresh link in this browser.':'Open your saved workspace.',true);
     return;
   }
+  await verifyLogin(client.auth,data.session,showGate);
   await enter(data.session);
 }
 client.auth.onAuthStateChange((event,session)=>{
@@ -362,7 +362,7 @@ client.auth.onAuthStateChange((event,session)=>{
   if(owner && (!session || session.user.id!==owner)) invalidate();
   else if(!owner && (guest||!form.hidden) && session && event==='SIGNED_IN') location.reload();
 });
-const redirectTo=location.origin+location.pathname;
+const redirectTo=location.origin+'/app';
 const message=el('gate-message');
 const password=form.elements.password;
 let creatingAccount=false;
@@ -388,23 +388,24 @@ form.addEventListener('submit',async event=>{
   const buttons=Array.from(form.querySelectorAll('button'));
   buttons.forEach(button=>button.disabled=true);
   try{
+    const protection=guard.options();
     if(mode==='link'){
-      const {error}=await client.auth.signInWithOtp({email,options:{emailRedirectTo:redirectTo}});
+      const {error}=await client.auth.signInWithOtp({email,options:{...protection,emailRedirectTo:redirectTo}});
       if(error) throw error;
       message.textContent='Check your inbox and open the sign-in link in this browser.';
     }else if(mode==='signup'){
-      const {data,error}=await client.auth.signUp({email,password:password.value,options:{emailRedirectTo:redirectTo}});
+      const {data,error}=await client.auth.signUp({email,password:password.value,options:{...protection,emailRedirectTo:redirectTo}});
       if(error) throw error;
       if(data.session) location.reload();
       else message.textContent='Check your inbox to confirm your account. If you already have an account, sign in.';
     }else{
-      const {error}=await client.auth.signInWithPassword({email,password:password.value});
+      const {error}=await client.auth.signInWithPassword({email,password:password.value,options:protection});
       if(error) throw error;
       location.reload();
     }
   }catch(error){
     message.textContent=error.status===429?'Too many requests. Wait before trying again.':error.message||'Sign-in is unavailable. Try again.';
-  }finally{buttons.forEach(button=>button.disabled=false);}
+  }finally{guard.reset();buttons.forEach(button=>button.disabled=false);}
 });
 const google=el('google-login');
 if(!demo) fetch(config.url+'/auth/v1/settings',{headers:{apikey:config.key}})
@@ -434,8 +435,8 @@ el('continue-guest').onclick=()=>enterGuest().catch(()=>showGate('Couldn’t ope
 el('guest-sign-in').onclick=openSignIn;
 el('review-guest').onclick=()=>{reviewGuest();menu.showModal();};
 el('import-guest').onclick=importGuest;
-el('export-guest').onclick=()=>{
-  const raw=localStorage.getItem(guestKey);
+el('export-guest').onclick=async()=>{
+  const raw=await readDevice(guestKey);
   if(!raw) return;
   const url=URL.createObjectURL(new Blob([raw],{type:'application/json'}));
   const link=document.createElement('a');
@@ -445,6 +446,8 @@ el('export-guest').onclick=()=>{
 };
 el('account-menu').onclick=()=>menu.showModal();
 el('account-close').onclick=()=>menu.close();
+menu.addEventListener('close',()=>{el('set-password').reset();el('password-status').textContent=''});
+window.addEventListener('pagehide',()=>{password.value='';el('set-password').reset()});
 el('sync-now').onclick=()=>sync?.sync();
 el('account-export').onclick=()=>window.quodExportCurrent();
 el('import-backup').onclick=()=>{menu.close();window.quodImportBackup();};
@@ -454,19 +457,21 @@ el('open-cloud').onclick=async event=>{
   btn.disabled=true;
   try{
     if(sync.busy) await sync.busy;
+    const expected=sync.local;
     const row=await sync.remote.read();
     if(!row) throw Error();
     // Validate before downloading or replacing either copy.
     window.quodValidateWorkspace(row.document);
     if(!window.quodDeviceSaved() || await sync.hasLocalEdits()) window.quodExportCurrent();
     sync.closed=true;
-    await sync.adopt(row);
+    await sync.adopt(row,expected);
     location.reload();
   }catch{sync.closed=false;status('Could not open the cloud version. Your device copy has been kept.');}
   finally{btn.disabled=false;}
 };
 el('sign-out').onclick=async event=>{
   const btn=event.currentTarget;
+  let signedOut=false;
   btn.disabled=true;
   try{
     if(!window.quodDeviceSaved() || !await sync.sync()){status('Sign out after syncing or resolving the other version. You can download your current workspace here.');return;}
@@ -474,15 +479,15 @@ el('sign-out').onclick=async event=>{
     signingOut=true;sync.closed=true;
     const {error}=await client.auth.signOut({scope:'local'});
     if(error) throw error;
+    signedOut=true;
     if(sync.local===savedBeforeSignout){
-      localStorage.removeItem(sync.key);
-      localStorage.removeItem(sync.metaKey);
+      await sync.store.remove(savedBeforeSignout);
       window.quodCloseRecovery?.();
       indexedDB.deleteDatabase(sync.key+'.recovery');
     }
     sessionStorage.setItem('quod.signin','1');
     invalidate();
-  }catch{signingOut=false;sync.closed=false;status('Could not sign out. Try again when connected.');}
+  }catch{if(signedOut){invalidate();return}signingOut=false;sync.closed=false;status('Could not sign out. Try again when connected.');}
   finally{btn.disabled=false;}
 };
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});

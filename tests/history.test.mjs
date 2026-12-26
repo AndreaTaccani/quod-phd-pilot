@@ -1,0 +1,84 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {readFile} from 'node:fs/promises';
+import {changesSince,applyFields} from '../accounts/changes.js';
+
+test('version snapshots, patch round trips, concurrent automation and private history',async()=>{
+  const db=new PGlite();
+  try{
+    const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002';
+    await db.exec(`create schema auth;create role anon;create role authenticated;
+      create table auth.users(id uuid primary key);grant usage on schema auth to authenticated;
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+      insert into auth.users values ('${a}'), ('${b}');`);
+    const migrate=async name=>db.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+    await db.exec(`create table auth.mfa_factors(user_id uuid,status text,factor_type text);
+      create function auth.jwt() returns jsonb language sql stable as $$
+      select jsonb_build_object('aal',current_setting('request.jwt.claim.aal',true)) $$;`);
+    await migrate('202611230001_workspace');
+    const original={version:1,tasks:Array.from({length:50},(_,i)=>({id:String(i),title:'Work '+i})),
+      events:[{id:'one',title:'Keep',removedLinks:{tasks:[]}}],projects:[{id:'p',title:'Proof',verification:{history:[1,2]}}]};
+    const raw=JSON.stringify(original);
+    await db.query('insert into public.quod_workspaces(owner_id,revision,document) values($1,470,$2)',[a,raw]);
+    await migrate('202612260001_workspace_history');
+    const get=async(q,args=[])=>(await db.query(q,args)).rows;
+    const history=()=>get('select revision,document from public.quod_workspace_versions order by revision');
+    const current=async()=>JSON.parse((await get('select document from public.quod_workspaces'))[0].document);
+    const who=id=>db.query("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+    const patch=async(id,rev,changes)=>(await get('select public.quod_patch_workspace($1,$2,$3) as rev',[id,rev,JSON.stringify(changes)]))[0].rev;
+    const delta=async rev=>(await get('select public.quod_workspace_changes($1) as d',[rev]))[0].d;
+    await db.exec('set role anon');
+    await assert.rejects(history);
+    await assert.rejects(()=>delta(470));
+    await assert.rejects(()=>patch(a,470,{}));
+    await db.exec('reset role;set role authenticated');
+    await who(b);
+    assert.deepEqual(await history(),[]);
+    assert.equal(await delta(470),null);
+    await assert.rejects(()=>patch(a,470,{}));
+    await who(a);
+    assert.deepEqual(await history(),[{revision:470,document:raw}]);
+    await assert.rejects(()=>db.exec('delete from public.quod_workspace_versions'));
+    assert.deepEqual(await current(),original);
+    const next=structuredClone(original);
+    next.tasks[3].title='Revised';
+    const changes=changesSince(raw,JSON.stringify(next));
+    assert.deepEqual(changes.records.tasks.changed,[next.tasks[3]]);
+    assert.equal(await patch(a,470,changes),471);
+    assert.deepEqual(await current(),next);
+    assert.equal(await patch(a,470,changes),null);
+    assert.deepEqual(JSON.parse(applyFields(raw,await delta(470)).document),next);
+    const ordered=structuredClone(next);
+    ordered.tasks.shift();ordered.tasks.reverse();ordered.tasks.push({id:'extra',title:'New'});
+    assert.equal(await patch(a,471,changesSince(JSON.stringify(next),JSON.stringify(ordered))),472);
+    assert.deepEqual(await current(),ordered);
+    await assert.rejects(()=>patch(a,472,{fields:{},records:{tasks:{changed:[],order:['1','1']}}}));
+    await db.exec('reset role');
+    await db.query("update public.quod_workspaces set document=jsonb_set(document::jsonb,'{events,0,title}',to_jsonb('Updated'::text))::text,revision=revision+1 where owner_id=$1",[a]);
+    await db.exec('set role authenticated');
+    assert.equal(await patch(a,472,changes),null);
+    assert.equal((await current()).events[0].title,'Updated');
+    assert.deepEqual(Object.keys((await delta(472)).fields),['events']);
+    assert.deepEqual(JSON.parse((await history()).at(-1).document),ordered);
+    for(let i=473;i<500;i++)assert.equal(await patch(a,i,{fields:{counter:i},records:{}}),i+1);
+    assert.equal((await history()).length,21);
+    assert.equal((await history())[0].document,raw);
+    assert.equal(await delta(471),null);
+    await who(b);assert.deepEqual(await history(),[]);assert.equal(await delta(470),null);
+    await db.exec('reset role');
+    await db.query("insert into auth.mfa_factors values ($1,'verified','totp')",[a]);
+    await who(a);await db.exec('set role authenticated');
+    assert.deepEqual(await history(),[]);
+    assert.deepEqual(await get('select * from public.quod_workspaces'),[]);
+    assert.equal(await delta(470),null);
+    await assert.rejects(()=>db.query("select public.quod_save_workspace($1,500,$2)",[a,raw]));
+    await db.exec("select set_config('request.jwt.claim.aal','aal2',false)");
+    assert.equal((await history()).length,21);
+    assert.equal(await patch(a,500,{fields:{counter:500},records:{}}),501);
+    await db.exec("reset role;select set_config('request.jwt.claim.sub','',false);select set_config('request.jwt.claim.aal','',false)");
+    await db.exec("update public.quod_workspaces set document=jsonb_set(document::jsonb,'{counter}','501'::jsonb)::text,revision=revision+1");
+    assert.equal((await current()).counter,501);
+  }finally{await db.close()}
+});
