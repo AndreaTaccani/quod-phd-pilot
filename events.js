@@ -14,6 +14,10 @@ const open=x=>button(x.title,'acEdit',key(x),'task-title');
 const note=t=>'<div class="ac-note">'+e(t)+'</div>';
 const done=g=>['Rejected','Closed'].includes(g.status);
 const costs=['Transport','Accommodation','Fees','Other'];
+const present=v=>v!==undefined&&v!==null&&v!=='';
+const priced=x=>costs.some(c=>present(x['actual'+c])||present(x['estimate'+c]));
+const visibleMoney=v=>present(v)?money(Number(v)):'—';
+const inactive=x=>['Cancelled','Declined'].includes(x.status);
 function totals(x){
  let estimate=0,actual=0,cost=0,confirmed=0,pending=0,paid=0,advance=0;
  for(const c of costs){
@@ -22,20 +26,25 @@ function totals(x){
  }
  for(const g of linked(x)){
   const l=links(g).find(l=>l.event===x.id);
-  if(g.status==='Awarded'){confirmed+=+l.amount;paid+=+l.paid}
-  else if(!done(g))pending+=+l.amount;
+  if(g.status==='Awarded'){confirmed+=Number(l.amount||0);paid+=Number(l.paid||0)}
+  else if(['Submitted','Awaiting decision','Waiting','Under review'].includes(g.status))pending+=Number(l.amount||0);
  }
  advance=Math.max(0,cost-paid);
  return {estimate,actual,cost,confirmed,pending,paid,advance,gap:Math.max(0,cost-confirmed)};
 }
 function coverage(x){
  const t=totals(x);
- return t.confirmed?(t.cost>t.confirmed?'Partial':'Funded'):linked(x).some(g=>!done(g))?'In progress':'Unfunded';
+ const active=linked(x).filter(g=>!done(g));
+ if(t.confirmed)return !priced(x)?'Awarded':t.cost>t.confirmed?'Partial':'Funded';
+ if(active.some(g=>g.status==='Awarded'))return 'Check allocation';
+ if(active.some(g=>['Submitted','Waiting','Awaiting decision','Under review'].includes(g.status)))return 'Pending';
+ if(active.some(g=>g.status==='Preparing'))return 'Preparing';
+ return active.length?'Opportunity':'Unfunded';
 }
 function dates(){
  const out=legacyDates().filter(d=>!done(d.item)&&!['Awaiting decision'].includes(d.item.status)&&!(d.item.academicForm&&d.item.status==='Submitted'));
  for(const item of [...state.events,...grants()]){
-  if(done(item)||item.status==='Cancelled')continue;
+  if(done(item)||inactive(item))continue;
   if(item.review)out.push({date:item.review,title:'Review official page',key:'review',item});for(const d of arr(item.dates))if(!d.finished)out.push({...d,item,key:d.id});
   for(const s of arr(item.steps)){
    const t=find('tasks',s.task);
@@ -45,7 +54,7 @@ function dates(){
  return out.sort(dateOrder);
 }
 function calendar(){
- return [...dates().filter(d=>d.date),...state.events.filter(x=>x.start&&x.status!=='Cancelled').map(item=>({item,key:'start',date:item.start,title:item.kind,end:item.end}))];
+ return [...dates().filter(d=>d.date),...state.events.filter(x=>x.start&&!inactive(x)).map(item=>({item,key:'start',date:item.start,title:item.kind,end:item.end}))];
 }
 function todayLine(){
  const due=dates().filter(d=>d.date&&d.date>=today()&&d.date<=shift(today(),Number(d.remind||1)));
@@ -79,20 +88,24 @@ function view(){
  const start=title+nav+controls+changes;
  const byDate=(x,y)=>(x.start||'9999').localeCompare(y.start||'9999');
  const meetings=list.slice().sort(byDate);
- const next=x=>ds.find(d=>d.item===x||(!fund&&related(d.item).includes(x)));
+ const next=x=>ds.find(d=>d.date&&d.date>=today()&&(d.item===x||(!fund&&related(d.item).includes(x))));
  const watch=[...events,...gs.filter(g=>g.watch)].filter(x=>fits(x)&&!['Attended','Cancelled'].includes(x.status)&&(x.status==='Monitoring'||x.watch||!x.start));
  if(tab==='Overview'){
- const budgetEvents=list.filter(x=>!filter.year||!x.start||x.start.startsWith(filter.year));
+ const budgetEvents=list.filter(x=>!inactive(x)&&(!filter.year||!x.start||x.start.startsWith(filter.year)));
+ const missing=budgetEvents.filter(x=>!priced(x)).length;
+ const unpriced=missing===budgetEvents.length;
+ const followups=meetings.filter(x=>!inactive(x)&&!x.reviewedTrip&&(x.status==='Attended'||(x.end&&x.end<today()&&['Registered','Accepted'].includes(x.status))));
+ const after=followups.length?panel('After the event',followups.map(x=>listRow(x.title,note('Record contacts, references and next steps.'),button('Review','acEdit',key(x)))).join('')):'';
  const sum=budgetEvents.filter(x=>x.status!=='Cancelled').reduce((a,x)=>{for(const [k,v] of Object.entries(totals(x)))a[k]=(a[k]||0)+v;return a},{});
- const stats='<div class="stats">'+[['cost','Expected cost'],['confirmed','Confirmed'],['gap','Uncovered']].map(([k,t])=>'<div class="stat"><span>'+t+'</span><strong>'+money(sum[k]||0)+'</strong></div>').join('')+'</div>';
- const waiting=gs.filter(g=>fits(g)&&['Submitted','Waiting','Awaiting decision'].includes(g.status));
+ const stats='<div class="stats">'+[['cost','Expected cost'],['confirmed','Confirmed'],['gap','Uncovered']].map(([k,t])=>'<div class="stat"><span>'+t+'</span><strong>'+(unpriced&&k!=='confirmed'?'—':money(sum[k]||0))+'</strong></div>').join('')+'</div>';
+ const waiting=gs.filter(g=>fits(g)&&['Submitted','Waiting','Awaiting decision','Under review'].includes(g.status));
  return start+stats+'<div class="grid"><div class="stack">'+panel('Deadlines',dateRows(active.filter(d=>d.date)),{action:button('Export .ics','calendar-export')})+
- panel('Travel budget',note('Actual costs replace estimates by category. Pending amounts do not reduce the gap.')+table(['Event','Cost','Confirmed','Gap'],budgetEvents.filter(x=>x.status!=='Cancelled').map(x=>[open(x),...['cost','confirmed','gap'].map(k=>money(totals(x)[k]))]))+note(['estimate','actual','pending','paid','advance'].map((k,i)=>['Estimated','Actual','Pending','Received','Cash to cover'][i]+' '+money(sum[k]||0)).join(' · ')))+'</div><div class="stack">'+
- panel('Waiting for decisions',waiting.map(x=>listRow(x.title,note(x.waiting||x.status)+status(x),button('View','acEdit',key(x)))).join('')||empty('No pending decisions.'),{action:button('Add funding','acEdit',frag('pipeline',''))})+
+ panel('Travel budget',note((missing?missing+' trips without a cost estimate. ':'')+'Actuals replace estimates by category. Only awards reduce the gap.')+table(['Event','Cost','Confirmed','Gap'],budgetEvents.filter(x=>x.status!=='Cancelled').map(x=>[open(x),...['cost','confirmed','gap'].map(k=>!priced(x)&&k!=='confirmed'?'—':money(totals(x)[k]))]))+note(['estimate','actual','pending','paid','advance'].map((k,i)=>['Estimated','Actual','Pending','Received','Cash to cover'][i]+' '+(unpriced&&!['paid','pending'].includes(k)?'—':money(sum[k]||0))).join(' · ')))+'</div><div class="stack">'+
+ after+panel('Waiting for decisions',waiting.map(x=>listRow(x.title,note(x.waiting||x.status)+status(x),button('View','acEdit',key(x)))).join('')||empty('No pending decisions.'),{action:button('Add funding','acEdit',frag('pipeline',''))})+
  panel('Monitoring',watch.map(x=>listRow(x.title,url(x.url)+note(x.review?'Review '+pretty(x.review):x.status)+status(x),button('View','acEdit',key(x)))).join('')+(active.some(d=>!d.date)||!watch.length?dateRows(active.filter(d=>!d.date)):''))+
  panel('Upcoming events',meetings.filter(x=>x.start>=today()&&x.status!=='Cancelled').slice(0,5).map(x=>listRow(x.title,note(pretty(x.start)+' · '+(x.location||'')),button('View','acEdit',key(x)))).join('')||empty('Add an event to plan a trip.'))+'</div></div>';
  }
- if(fund)return start+panel('Applications',table(['Application','Stage','Events','Requested','Awarded','Next date'],list.sort((a,b)=>a.status.localeCompare(b.status)).map(g=>[open(g)+url(g.url)+status(g)+(prepEntries(g).length?button('Prep steps','grant-checklist',g.id,'ghost'):''),badge(g.status),e(related(g).map(x=>x.title).join(', ')||'—'),money(+g.requested||0),money(+g.awarded||0),pretty(next(g)?.date)])));
+ if(fund)return start+panel('Applications',table(['Application','Stage','Events','Requested','Awarded','Next date'],list.sort((a,b)=>a.status.localeCompare(b.status)).map(g=>[open(g)+url(g.url)+status(g)+(prepEntries(g).length?button('Prep steps','grant-checklist',g.id,'ghost'):''),badge(g.status),e(related(g).map(x=>x.title).join(', ')||'—'),visibleMoney(g.requested),visibleMoney(g.awarded),pretty(next(g)?.date)])));
  const modes=filters(['Table','Calendar','Deadlines','Priority'],mode,'acMode');
  if(mode==='Deadlines')return start+modes+panel('Event and funding deadlines',dateRows(active.filter(d=>events.includes(d.item)||related(d.item).some(x=>list.includes(x))).concat(ds.filter(d=>isGrant(d.item)&&!active.includes(d)&&related(d.item).some(x=>list.includes(x)))).sort(dateOrder)));
  if(mode==='Calendar'){
@@ -110,7 +123,7 @@ const templates={
  'Conference':['60|Check eligibility and travel support','45|Request travel approval','30|Register','21|Book travel and accommodation','7|Prepare questions and reading','0|Save receipts'],
  'Travel grant':['45|Verify eligibility','35|Contact host','30|Request recommendation','21|Prepare research statement','14|Prepare travel budget','7|Review application','2|Submit application'],
  'Poster or talk':['30|Submit abstract','14|Prepare slides or poster','7|Rehearse presentation'],
- 'Follow-up':['0|Record ideas and references','0|Send follow-up emails','0|Claim reimbursement']
+ 'Follow-up':['1|Record ideas and references','3|Send follow-up emails','5|Claim reimbursement']
 };
 const section=(label,html,expand=false)=>'<details class="ac-box"'+(expand?' open':'')+'><summary>'+e(label)+'</summary><div class="form-grid">'+html+'</div></details>';
 const day=(l,n,v)=>field(l,n,v,{type:'date'});
@@ -122,10 +135,10 @@ function dateLine(d={}){
 }
 function stepLine(s={}){
  const t=find('tasks',s.task);
- return line('step',s,field('Action','action',s.title,{required:true})+pair(field('Days before','offset',s.offset||0,{type:'number',min:0,max:3650}),select('Relative to','anchor',anchors(),s.anchor))+tick('checked','Done',t?t.status==='Done':s.checked)+tick('plan',t?'Linked to Horizon':'Add to Horizon',!!t));
+ return line('step',s,field('Action','action',s.title,{required:true})+pair(field('Days','offset',s.offset||0,{type:'number',min:0,max:3650}),select('Relative to','anchor',anchors(),s.anchor))+(t?note('Edit the linked task in All tasks to change its project.'):select('Project for new task','stepProject',refs('projects'),s.stepProject||''))+tick('checked','Done',t?t.status==='Done':s.checked)+tick('plan',t?'Linked to Horizon':'Add to Horizon',!!t));
 }
 function anchors(){
- return [['','Main date'],...Array.from(modal.querySelectorAll('[data-row=date]'),r=>[r.dataset.id,$('[name=label]',r).value||'New date'])];
+ return [['','Before main date'],...(draft.collection==='events'?[['@end','After event ends']]:[]),...Array.from(modal.querySelectorAll('[data-row=date]'),r=>[r.dataset.id,'Before '+($('[name=label]',r).value||'New date')])];
 }
 function allocation(l={}){
  const choices=refs('events').slice(1);
@@ -143,8 +156,8 @@ function edit(collection,k='',preset={}){
  section('Requirements and contacts',field('Funding body','institution',x.institution)+area('Eligibility and eligible expenses','eligibility',x.eligibility)+area('Documents, host and letters','requirements',x.requirements)+field('Waiting on','waiting',x.waiting)+area('Notes','details',x.details)+(x.prep?area('Existing preparation · days | action','prep',x.prep):'')):
  section('Research and participation',field('Institution','institution',x.institution)+area('Research relevance and objective','relevance',x.relevance)+field('Speakers and people to meet','people',x.people)+pair(select('Poster','poster',['None','Considering','Submitted','Accepted','Presented','Rejected'],x.poster),select('Talk','talk',['None','Considering','Submitted','Accepted','Presented','Rejected'],x.talk))+area('Application requirements','requirements',x.requirements)+area('Notes','details',x.details)+['projects','reading'].map(c=>section(c==='projects'?'Projects':'Reading',state[c].map(r=>tick(c+'-'+r.id,r.title,arr(x[c]).includes(r.id))).join('')||note('No entries yet.'))).join('')+
  select('Related conference submission','submission',[['','None'],...state.pipeline.filter(r=>r.kind==='Conference').map(r=>[r.id,r.title])],x.submission))+
- section('Travel and funding',costs.map(c=>pair(amount(c+' estimate €','estimate'+c,x['estimate'+c]),amount('Actual €','actual'+c,x['actual'+c]))).join('')+note('Confirmed '+money(totals(x).confirmed)+' · Uncovered '+money(totals(x).gap))+linked(x).map(y=>note(y.title+' · '+y.status)).join(''))+
- section('After the event',note('Use the Follow-up checklist to schedule actions in Horizon.')+area('Ideas, references and contacts','ideas',x.ideas)+area('Questions and follow-up','followup',x.followup),x.status==='Attended');
+ section('Travel and funding',costs.map(c=>pair(amount(c+' estimate €','estimate'+c,x['estimate'+c]),amount('Actual €','actual'+c,x['actual'+c]))).join('')+note('Saved budget · Confirmed '+money(totals(x).confirmed)+' · Uncovered '+(priced(x)?money(totals(x).gap):'—'))+linked(x).map(y=>note(y.title+' · '+y.status)).join(''))+
+ section('After the event',note('Use the Follow-up checklist to schedule actions in Horizon.')+area('Ideas, references and contacts','ideas',x.ideas)+area('People to contact','contacts',x.contacts)+area('Questions and follow-up','followup',x.followup)+tick('reviewedTrip','Follow-up reviewed',x.reviewedTrip),x.status==='Attended'||!!(x.end&&x.end<today()));
  const deadlines=section('Dates · '+arr(x.dates).length,'<div class="form-grid" id="acDates">'+arr(x.dates).map(dateLine).join('')+'</div>'+button('Add date','acDate'),!!arr(x.dates).length);
  const reusable=[...state.events,...grants()].filter(r=>r!==x&&arr(r.steps).length).map(r=>[key(r),'Copy · '+r.title]);
  const checklist=section('Checklist · '+arr(x.steps).length,note('Main date uses the event start or application deadline. Removing a linked step keeps the task in Horizon.')+pair(select('Template','template',[...Object.keys(templates),...reusable],g?'Travel grant':'Conference'),button('Apply template','acTemplate'))+'<div id="acSteps" class="form-grid"></div>'+button('Add step','acStep')+tick('planAll','Add all unfinished steps to Horizon'),!!arr(x.steps).length);
@@ -187,10 +200,11 @@ function save(f){
   const old=arr(x.steps).find(a=>a.id===s.id),t=find('tasks',old?.task);
   s.title=s.action;
   if(!s.plan&&!(data.planAll&&!s.checked))continue;
-  const anchor=s.anchor?item.dates.find(d=>d.id===s.anchor)?.date:item.start||item.date;
-  const date=anchor?shift(anchor,-Number(s.offset)):'';
+  const anchor=s.anchor==='@end'?item.end||item.start:s.anchor?item.dates.find(d=>d.id===s.anchor)?.date:item.start||item.date;
+  const date=anchor?shift(anchor,(s.anchor==='@end'?1:-1)*Number(s.offset)):'';
   const task=t||{id:id(),role:'Service',status:'Next',minutes:20,planDate:'',lastTouched:today(),details:item.title,academicId:item.id};
   if(!t||task.title===old.title)task.title=s.title;
+  if(!t&&s.stepProject)task.project=s.stepProject;
   if(task.status!=='Done'&&!s.checked&&(!t||(task.date||'')===old.autoDate)){
    task.date=date;s.autoDate=date;
    if(!t||(old.autoPlan!==undefined&&task.planDate===old.autoPlan)){task.planDate=date;s.autoPlan=date}
@@ -247,8 +261,8 @@ const actions={
   const existing=new Set(rows('step').map(s=>s.action));
   const choice=$('[name=template]',modal).value;
   const steps=templates[choice]?.map(v=>{const [offset,title]=v.split('|');return {offset,title}})||arr(find(...split(choice))?.steps);
-  for(const {offset,title} of steps){
-   if(!existing.has(title)){$('#acSteps',modal).insertAdjacentHTML('beforeend',stepLine({offset,title}));existing.add(title)}
+  for(const {offset,title,anchor} of steps){
+   if(!existing.has(title)){$('#acSteps',modal).insertAdjacentHTML('beforeend',stepLine({offset,title,anchor:(choice==='Follow-up'||anchor==='@end')&&draft.collection==='events'?'@end':''}));existing.add(title)}
   }
  },
  acExtract:()=>result(extract($('[name=paste]',modal).value)),
