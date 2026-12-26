@@ -247,10 +247,10 @@ globalThis.QuodCalendar=(()=>{
   function collectItems(workspace,{from,to,includeImported=true,timeZone=localZone()}={}){
     const items=[],add=(record,collection,kind,date,time='',minutes=0)=>{
       if(!dayValid(date)||!record?.id) return;
-      const identity=collection==='tasks'?(['Planned task','Completed task'].includes(kind)?'plan':'due'):collection;
+      const identity=record.calendarIdentity||(collection==='tasks'?(['Planned task','Completed task'].includes(kind)?'plan':'due'):collection);
       const item={id:'quod-'+collection+'-'+record.id+'-'+identity,uid:'quod-'+collection+'-'+record.id+'-'+identity+'@quod.local',title:record.title,kind,collection,recordId:record.id,source:'quod',busy:false,description:[record.details,minutes&&minutes+' minutes planned'].filter(Boolean).join('\n')};
       if(/^([01]\d|2[0-3]):[0-5]\d$/.test(time)){item.start=stampForDay(date,time,timeZone);item.end=item.start+Math.max(0,Number(minutes)||0)*60000;item.allDay=false;item.busy=item.end>item.start&&['meetings','tasks'].includes(collection);}
-      else {item.startDate=date;item.endDate=shiftDay(date,1);item.allDay=true;}
+      else {item.startDate=date;item.endDate=shiftDay(record.calendarEnd||date,1);item.allDay=true;}
       items.push(item);
     };
     for(const task of workspace.tasks||[]){
@@ -267,7 +267,12 @@ globalThis.QuodCalendar=(()=>{
     }
     for(const meeting of workspace.meetings||[]) add(meeting,'meetings','Meeting',meeting.date,meeting.startTime,meeting.minutes);
     for(const milestone of workspace.milestones||[]) if(milestone.status!=='Done') add(milestone,'milestones','Milestone',milestone.date);
-    for(const entry of workspace.pipeline||[]) if(!['Published','Awarded','Closed'].includes(entry.status)) add(entry,'pipeline','Deadline',entry.date);
+    for(const collection of ['events','pipeline']) for(const entry of workspace[collection]||[]){
+      if(['Cancelled','Declined','Rejected','Published','Closed'].includes(entry.status))continue;
+      if(collection==='events')add({id:entry.id,title:entry.title,calendarEnd:entry.end},collection,entry.kind,entry.start);
+      else if(entry.status!=='Awarded'&&!(entry.academicForm&&['Submitted','Awaiting decision'].includes(entry.status)))add(entry,collection,'Deadline',entry.date);
+      for(const d of entry.dates||[])if(!d.finished)add({id:entry.id,title:d.title+' · '+entry.title,calendarIdentity:d.id},collection,'Deadline',d.date);
+    }
     if(includeImported) items.push(...validate(workspace.calendar).events.map(item=>({...item,kind:'Calendar event'})));
     if(!from&&!to) return items;
     const lo=from?stampForDay(from,'00:00',timeZone):-Infinity,hi=to?stampForDay(to,'00:00',timeZone):Infinity;

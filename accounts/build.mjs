@@ -13,13 +13,13 @@ if ((!localTest && endpoint.protocol!=='https:') || endpoint.username || endpoin
 }
 const files=new Map();
 const read=name=>fs.readFile(path.join(root,name),'utf8');
-for(const name of ['app.html','programma.css','programma.js','app.js','app.css','productivity.js','calendar.js','calendar.css','quickstart.js','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
+for(const name of ['app.html','programma.css','programma.js','events.js','app.js','app.css','productivity.js','calendar.js','calendar.css','quickstart.js','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
   files.set(name,await fs.readFile(path.join(root,name)));
 }
 const templates=await read('accounts/shell.html');
 const app=await read('app.html');
 const scripts=[...app.matchAll(/<script src="([^"]+)" defer><\/script>/g)].map(match=>match[1].split('?')[0].replace(/^\.\//,''));
-const expectedScripts=['productivity.js','quod.js','workflows.js','planning.js','calendar.js','quickstart.js','recovery.js','programma.js','app.js'];
+const expectedScripts=['productivity.js','quod.js','workflows.js','planning.js','calendar.js','quickstart.js','recovery.js','programma.js','events.js','app.js'];
 if(JSON.stringify(scripts)!==JSON.stringify(expectedScripts)) throw Error('Review the workspace script list before building.');
 files.set('app.html',app.replace(/<script src="[^"]+" defer><\/script>/g,'')
   .replace('</head>','<link rel="stylesheet" href="./account.css"><meta name="referrer" content="no-referrer"></head>')

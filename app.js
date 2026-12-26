@@ -14,7 +14,7 @@ const taskStages = ['Next','Waiting','Done'];
 const milestoneStages = ['Planned','In progress','Waiting','Done'];
 const readStages = ['To skim','Deep read','Synthesize','Synthesized'];
 const paperStages = ['Idea','Drafting','Co-author review','Submitted','Under review','Revise & resubmit','Published'];
-const grantStages = ['Considering','Preparing','Waiting','Submitted','Awarded','Closed'];
+const grantStages = ['Identified','Eligible','Awaiting decision','Rejected','Considering','Preparing','Waiting','Submitted','Awarded','Closed'];
 const draftStages = ['Outline','First draft','Revision','Polishing','Complete'];
 const cvKinds = ['Talk','Paper accepted','Guest lecture','Award','Other CV item'];
 const logKinds = ['Effort','Learning','Negative result','Reflection','Task done','Focus','Writing','Reading','Shutdown','Milestone done','Chapter cleared',...cvKinds];
@@ -100,7 +100,7 @@ const collectionItems = collection => collection==='projectSections'?state.proje
 const find = (collection,key) => collectionItems(collection).find(item=>item.id===key);
 function focusDefaults() { return {preset:25, breakPreset:5, soundEnabled:true, sessionPreset:0, mode:'focus', taskId:'', freeLabel:'', status:'idle', remaining:1500, elapsed:0, anchor:0, end:0}; }
 function blank() {
-  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,captureShortcut:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
+  return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],events:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,captureShortcut:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
 }
 function makeSample() {
   const s=blank();
@@ -143,14 +143,14 @@ function makeSample() {
   s.focus.taskId='t1';
   return s;
 }
-const collections=['tasks','milestones','reading','notes','pipeline','meetings','logs','drafts','projects'];
+const collections=['events','tasks','milestones','reading','notes','pipeline','meetings','logs','drafts','projects'];
 function invalidScheduleFields(item) {
   return ['date','decisionDay','reviewDue','startTime'].filter(field=>item[field]!=null&&item[field]!==''&&
     !(field==='startTime'?validTime(item[field]):validDay(item[field])));
 }
 function validated(data) {
   if (!data || data.version!==1 || !Array.isArray(data.rest)) throw Error('Choose a Quod JSON backup.');
-  const records={projects:[],...data};
+  const records={events:[],projects:[],...data};
   for(const key of collections){
     const items=records[key];
     if(!Array.isArray(items)||!items.every(item=>item&&typeof item==='object'&&typeof item.id==='string'&&typeof item.title==='string')) throw Error('Choose a Quod JSON backup.');
@@ -244,7 +244,7 @@ function nav() {
   const labels={today:'Oggi',projects:'Progetti',reading:'Biblioteca',calendar:'Calendario',log:'Progressi',focus:'Concentrazione',room:'Studio condiviso',wellbeing:'Benessere'};
   return '<aside id="workspace-menu" class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">'+(it?'Spazio di ricerca':'Room for your research')+'</span></span></button><nav aria-label="Main navigation">'+
     primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(it?labels[key]:name)+'</button>').join('')+
-    '</nav>'+Programma.navigation()+'<details class="nav-more"><summary>'+(it?'Altri strumenti':'More tools')+'</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(it?labels[key]:name,'page',key,'nav-button',icon)).join('')+'</details>'+
+    '</nav>'+Programma.navigation()+button(it?'Eventi e fondi':'Academic pipeline','page','pipeline','nav-button'+(active==='pipeline'?' active':''),'columns')+'<details class="nav-more"><summary>'+(it?'Altri strumenti':'More tools')+'</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(it?labels[key]:name,'page',key,'nav-button',icon)).join('')+'</details>'+
     '<div class="sidebar-settings">'+button(it?'Impostazioni ed export':'Settings & export','page','settings','nav-button','settings')+'</div>'+
     '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+(it?(stored?'Salvato sul dispositivo':'Crea una copia di sicurezza'):stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup')+'</span></div></aside>';
 }
@@ -323,7 +323,7 @@ function dash() {
     button('Make it easier to start','friction',next.id,'ghost')+'</div></section>':'';
   const open=tasks.filter(t=>t.status!=='Done'), done=tasks.filter(t=>t.status==='Done');
   return '<header class="page-head day-heading"><div><p class="eyebrow">Today</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button('Calendar','page','calendar','secondary','calendar')+'</header>'+
-    '<div class="today-layout"><div class="today-main stack">'+(first?quickTaskPanel():nextCard+quickTaskPanel(true))+
+    academic.todayLine()+'<div class="today-layout"><div class="today-main stack">'+(first?quickTaskPanel():nextCard+quickTaskPanel(true))+
     (!first?panel('Your day',open.length?open.map(t=>taskRow(t)).join(''):empty('Nothing planned for today. Add a task or choose from your saved work.'),{action:button('Suggest my day','suggest-day','','secondary','spark')}):'')+
     (done.length?'<details class="completed-today"><summary>'+done.length+' completed today</summary>'+done.map(t=>taskRow(t)).join('')+'</details>':'')+
     smartSuggestionsPanel()+resumeWorkPanel()+
@@ -463,7 +463,7 @@ function prepEntries(item) {
   const keyed=steps.map(([,days,title])=>({key:frag(Number(days),title.trim()),date:shift(item.date,-Number(days)),title:title.trim(),item}));
   return [...new Map(keyed.map(step=>[step.key,step])).values()].sort(dateOrder);
 }
-function deadlineEntries() {
+function legacyDates() {
   return state.pipeline.filter(item=>!['Published','Closed','Awarded'].includes(item.status)).flatMap(item=>{
     const dateLabel=item.status==='Waiting'?'Follow up':['Submitted','Under review'].includes(item.status)?'Check in':'Deadline';
     return [...(item.date?[{key:'deadline',date:item.date,title:dateLabel,item}]:[]),
@@ -479,20 +479,18 @@ function grantChecklist(key) {
       button(arr(item.prepDone).includes(step.key)?'Reopen':'Mark done','prep-toggle',frag(key,step.key),'secondary')).join(''):empty('Add a deadline and preparation steps to start your checklist.'))+
     '<div class="form-actions">'+cancel()+'</div></div>');
 }
-function pipelineView() {
+function publicationBoard() {
   const grants=pipelineFilter==='Grants & fellowships';
   const stages=grants?grantStages:paperStages;
   const items=state.pipeline.filter(item=>isGrant(item)===grants);
-  const entries=deadlineEntries();
+  const entries=legacyDates().filter(d=>!isGrant(d.item));
   const upcoming=entries.filter(item=>item.date>=today()).slice(0,10);
   const review=entries.filter(item=>item.date<today()).slice(-6);
-  return heading('Academic pipeline','Track submissions, funding applications, and the decisions you’re waiting for.',button('Add to pipeline','new','pipeline','primary','plus'))+
-    filters(['Publications & conferences','Grants & fellowships'],pipelineFilter,'pipeline-filter')+
-    '<div class="columns" aria-label="Pipeline board">'+stages.map(stage=>{
+  return     '<div class="columns" aria-label="Pipeline board">'+stages.map(stage=>{
       const cards=items.filter(item=>item.status===stage);
       return '<section class="kanban-column" data-drop="'+e(stage)+'"><h3>'+e(stage)+' '+badge(cards.length,'neutral')+'</h3>'+cards.map(item=>
         '<article class="kanban-card" draggable="true" data-card="'+e(item.id)+'"><div class="inline"><h4 class="grow">'+e(item.title)+'</h4>'+edit('pipeline',item)+'</div>'+txt(item.kind+(item.date?' · '+displayDate(item.date):''))+
-        (item.waiting?'<p class="compact">'+badge('Waiting on '+item.waiting,'wait')+'</p>':'')+
+        (item.kind==='Conference'?academic.linkOld(item):'')+ (item.waiting?'<p class="compact">'+badge('Waiting on '+item.waiting,'wait')+'</p>':'')+
         (isGrant(item)&&prepEntries(item).length?button(prepEntries(item).filter(step=>arr(item.prepDone).includes(step.key)).length+'/'+prepEntries(item).length+' prep steps','grant-checklist',item.id,'ghost','checklist'):'')+
         '<select data-move="'+e(item.id)+'" aria-label="Move '+e(item.title)+'">'+options(stages,stage)+'</select></article>'
       ).join('')+'</section>';
@@ -587,7 +585,7 @@ function settingsView() {
     '<div class="compact">'+button('Switch off now','shield-now','','secondary','moon')+'</div>')+panel('Offline & connections',txt('The downloaded HTML works offline. The web version is available offline after it loads and caches its files. Zotero sync and source links need a connection.','muted')+
     '<div class="compact">'+button('Zotero sync','zotero','','secondary','link')+'</div>')+'</div>';
 }
-const views={programma:Programma.view,today:dash,calendar:calendarView,tasks:tasksView,projects:projectsHomeView,roadmap:roadmapView,reading:readingView,pipeline:pipelineView,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
+const views={programma:Programma.view,today:dash,calendar:calendarView,tasks:tasksView,projects:projectsHomeView,roadmap:roadmapView,reading:readingView,pipeline:academic.view,advisor:advisorView,focus:focusView,log:logView,room:roomView,wellbeing:wellbeingView,settings:settingsView};
 // Preserve the keyboard's position when a save replaces the workspace DOM.
 const mobileMenuMedia=matchMedia('(max-width: 690px)');
 function availableControl(node) {
@@ -671,6 +669,7 @@ function renderWorkspace() {
 }
 function go(page) {
   if (!views[page]||shieldOn()||(researchLock&&page!=='focus')) return;
+  if(page==='pipeline'&&active!==page)academic.refresh();
   active=page;
   menuOpen=false;
   quiet=false;
@@ -734,6 +733,7 @@ const fieldNames={tasks:['task','Task'],projects:['project','Project'],projectSe
 const milestonePurposePrompt=project=>project?'How will this milestone move the project forward?':'Connect this milestone to the purpose of the thesis.';
 const prepDefault='42 | Request recommendation letters\n21 | Draft the narrative and budget\n7 | Ask a colleague to review the application';
 function editDialog(collection,key='',preset={},isDraft=false) {
+  if(collection==='events'||(collection==='pipeline'&&key&&isGrant(find(collection,key))))return academic.edit(collection,key);
   if(!fieldNames[collection]) return;
   const existing=key?find(collection,key):null;
   if(key&&!existing) return;
@@ -1138,7 +1138,7 @@ function download(name,content,type='text/plain;charset=utf-8') {
 const exportName = suffix => 'quod-'+today()+suffix;
 const markdownLine = text => String(text??'').replace(/\r?\n/g,' ').trim();
 function markdownExport() {
-  const sections=[['Projects','projects'],['Project sections','projectSections'],['Roadmap','milestones'],['Tasks','tasks'],['Reading queue','reading'],['Linked notes','notes'],['Academic pipeline','pipeline'],['Advisor meetings','meetings'],['Research log','logs'],['Drafts','drafts'],['Quick captures','captures']];
+  const sections=[['Projects','projects'],['Project sections','projectSections'],['Roadmap','milestones'],['Tasks','tasks'],['Reading queue','reading'],['Linked notes','notes'],['Events','events'],['Academic pipeline','pipeline'],['Advisor meetings','meetings'],['Research log','logs'],['Drafts','drafts'],['Quick captures','captures']];
   const titleMap={project:'projects',section:'projectSections',milestone:'milestones',task:'tasks',paper:'reading',draft:'drafts'};
   const labels={details:'Notes',doneDate:'Completed',rest:'Rest',url:'URL',doi:'DOI'};
   const ignored=new Set(['verification','id','title','sections','created','updated','completion','spawned','spawnedFrom','readLog','cvEntry','bib','zotero','extracted','progress','next','cue']);
@@ -1153,7 +1153,7 @@ function markdownExport() {
         if(ignored.has(key)||value===''||value===undefined||value===null||value===false||value===0) continue;
         const actual=titleMap[key]?find(titleMap[key],value)?.title||value:value;
         const label=labels[key]||key[0].toUpperCase()+key.slice(1);
-        lines.push('**'+label+'**', '', String(actual), '');
+        lines.push('**'+label+'**', '', Array.isArray(actual)?actual.map(v=>typeof v==='object'?JSON.stringify(v):v).join('\n'):String(actual), '');
       }
     }
   }
@@ -1183,7 +1183,7 @@ function cvExport() {
   download(exportName('-cv.md'),lines.join('\n'),'text/markdown;charset=utf-8');
 }
 function calendarExport() {
-  const entries=deadlineEntries().filter(x=>x.date>=today());
+  const entries=academic.calendar().filter(x=>x.date>=today());
   if(!entries.length) return notify('There are no upcoming deadlines or prep steps to export.');
   const escape=value=>String(value).replace(/[\\,;]/g,'\\$&').replace(/\r?\n/g,'\\n');
   function fold(line) {
@@ -1200,8 +1200,8 @@ function calendarExport() {
   for(const x of entries) {
     const title=escape(x.title+' · '+x.item.title);
     lines.push('BEGIN:VEVENT','UID:'+escape(encodeURIComponent(x.item.id)+'-'+encodeURIComponent(x.key))+'@fieldnote.local','DTSTAMP:'+stamp,
-      'DTSTART;VALUE=DATE:'+x.date.replaceAll('-',''),'SUMMARY:'+title,
-      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:-PT15H','END:VALARM','END:VEVENT');
+      'DTSTART;VALUE=DATE:'+x.date.replaceAll('-',''),...(x.end?['DTEND;VALUE=DATE:'+shift(x.end,1).replaceAll('-','')]:[]),'SUMMARY:'+title,
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+title,'TRIGGER:-P'+(x.remind||1)+'D','END:VALARM','END:VEVENT');
   }
   lines.push('END:VCALENDAR','');
   download(exportName('-reminders.ics'),lines.map(fold).join('\r\n'),'text/calendar;charset=utf-8');
@@ -1439,6 +1439,7 @@ function readForm(element) {
 }
 async function handleSubmit(target) {
   const method=target.dataset.form;
+  if(method==='academic') return academic.save(target);
   const data=readForm(target);
   if(target._submitIntent) data.intent=target._submitIntent;
   if(method.startsWith('pr-')) return Programma.submitForm(method,target,data);
@@ -1604,6 +1605,7 @@ function quick() {
   dialog('Quick add','<div class="stats">'+choices.map(([label,name,icon])=>button(label,'new',name,'secondary',icon)).join('')+'</div>');
 }
 const actions={
+  ...academic.actions,
   ...Programma.actions,
   ...quodActions,
   ...supportActions,

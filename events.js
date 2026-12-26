@@ -1,0 +1,275 @@
+'use strict';
+const academic=(()=>{
+let tab='Overview',mode='Table',filter={},draft;
+const grants=()=>state.pipeline.filter(isGrant);
+const links=g=>arr(g.allocations);
+const linked=x=>grants().filter(g=>links(g).some(l=>l.event===x.id));
+const owner=x=>state.events.includes(x)?'events':'pipeline';
+const key=x=>frag(owner(x),x.id);
+const money=n=>new Intl.NumberFormat('en-IE',{style:'currency',currency:'EUR'}).format(n);
+const tags=x=>String(x.topics||'').split(',').map(t=>t.trim()).filter(Boolean);
+const pretty=d=>d?displayDate(d,{day:'numeric',month:'short',year:'numeric'}):'—';
+const url=u=>/^https?:\/\//i.test(u||'')?'<a class="meta" target="_blank" rel="noopener noreferrer" href="'+e(u)+'">Official page ↗</a>':'';
+const open=x=>button(x.title,'acEdit',key(x),'task-title');
+const note=t=>'<div class="ac-note">'+e(t)+'</div>';
+const done=g=>['Rejected','Closed'].includes(g.status);
+const costs=['Transport','Accommodation','Fees','Other'];
+function totals(x){
+ let estimate=0,actual=0,cost=0,confirmed=0,pending=0,paid=0,advance=0;
+ for(const c of costs){
+  const a=x['actual'+c],b=Number(x['estimate'+c]||0);
+  estimate+=b;actual+=Number(a||0);cost+=a==null||a===''?b:Number(a);
+ }
+ for(const g of linked(x)){
+  const l=links(g).find(l=>l.event===x.id);
+  if(g.status==='Awarded'){confirmed+=+l.amount;paid+=+l.paid}
+  else if(!done(g))pending+=+l.amount;
+ }
+ advance=Math.max(0,cost-paid);
+ return {estimate,actual,cost,confirmed,pending,paid,advance,gap:Math.max(0,cost-confirmed)};
+}
+function coverage(x){
+ const t=totals(x);
+ return t.confirmed?(t.cost>t.confirmed?'Partial':'Funded'):linked(x).some(g=>!done(g))?'In progress':'Unfunded';
+}
+function dates(){
+ const out=legacyDates().filter(d=>!done(d.item)&&!['Awaiting decision'].includes(d.item.status)&&!(d.item.academicForm&&d.item.status==='Submitted'));
+ for(const item of [...state.events,...grants()]){
+  if(done(item)||item.status==='Cancelled')continue;
+  if(item.review)out.push({date:item.review,title:'Review official page',key:'review',item});for(const d of arr(item.dates))if(!d.finished)out.push({...d,item,key:d.id});
+  for(const s of arr(item.steps)){
+   const t=find('tasks',s.task);
+   if(t&&t.status!=='Done'&&t.date)out.push({item,key:s.id,date:t.date,title:s.title,task:t.id});
+  }
+ }
+ return out.sort(dateOrder);
+}
+function calendar(){
+ return [...dates().filter(d=>d.date),...state.events.filter(x=>x.start&&x.status!=='Cancelled').map(item=>({item,key:'start',date:item.start,title:item.kind,end:item.end}))];
+}
+function todayLine(){
+ const due=dates().filter(d=>d.date&&d.date>=today()&&d.date<=shift(today(),Number(d.remind||1)));
+ return due.length?'<div class="callout ac-due"><span>'+e(pretty(due[0].date)+' · '+due[0].title+' · '+due[0].item.title+(due.length>1?' +'+(due.length-1):''))+'</span>'+button('Review','acHome')+'</div>':'';
+}
+function table(headers,rows){
+ return rows.length?'<table class="ac-list"><thead><tr>'+headers.map(h=>'<th>'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>'<td data-label="'+e(headers[i])+'">'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>':empty('No matching entries.');
+}
+function dateRows(ds){
+ return ds.map(d=>listRow(d.title,open(d.item)+url(d.source),badge(d.date?pretty(d.date):d.certainty||'Unannounced',d.date<today()?'wait':'neutral'),d.certainty&&d.date&&d.certainty!=='Confirmed'?badge(d.certainty,'wait'):'')).join('')||empty('No open dates.');
+}
+function control(k,label,values){
+ return '<select aria-label="'+e(label)+'" data-ac="'+k+'">'+options([['',label],...[...new Set(values.filter(Boolean))].sort()],filter[k])+'</select>';
+}
+function view(){
+ const events=state.events,gs=grants(),fund=tab==='Funding',pub=tab==='Publications';
+ const all=[...events,...gs,...state.pipeline.filter(x=>!isGrant(x))];
+ const ds=dates(),related=x=>isGrant(x)?events.filter(y=>links(x).some(l=>l.event===y.id)):[];
+ const years=x=>[x.start,x.end,x.date,x.review,...arr(x.dates).map(d=>d.date),...ds.filter(d=>d.item===x).map(d=>d.date)].filter(Boolean).map(d=>d.slice(0,4));
+ const match=(k,v)=>!filter[k]||v.includes(filter[k]);
+ const fits=x=>match('year',[x,...related(x)].flatMap(years))&&match('topic',[x,...related(x)].flatMap(tags))&&match('country',[x,...related(x)].map(y=>y.country))&&match('rank',[x,...related(x)].map(y=>y.priority))&&match('status',[x.status])&&match('coverage',[coverage(x)]);
+ const list=(fund?gs:events).filter(fits);
+ const active=ds.filter(d=>fits(d.item));
+ const title=heading('Academic pipeline','Plan attendance, track applications and review upcoming dates.',pub?button('Add publication','new','pipeline','primary','plus'):button(fund?'Add funding':'Add event','acEdit',frag(fund?'pipeline':'events',''),'primary','plus'));
+ const nav=filters(['Overview','Events','Funding','Publications'],tab,'acTab');
+ if(pub)return title+nav+publicationBoard();
+ const controls='<div class="ac-controls">'+control('year','All years',all.flatMap(years))+control('topic','All topics',all.flatMap(tags))+control('country','All countries',events.map(x=>x.country))+control('rank','All priorities',events.map(x=>x.priority))+(tab==='Overview'?'':control('status','All stages',(fund?gs:events).map(x=>x.status)))+(tab==='Events'?control('coverage','All funding',events.map(coverage)):'')+(Object.values(filter).some(Boolean)?button('Clear','acClear','','ghost'):'')+'</div>';
+ const updates=all.filter(x=>fits(x)&&(x.officialInfo||x.officialDateChecked)).sort((a,b)=>lastUpdate(b).localeCompare(lastUpdate(a)));
+ function lastUpdate(x){return [x.officialChecked||'',x.officialDateChecked||''].sort().pop()}
+ const changes=tab==='Overview'&&updates.length?section('Official updates · '+updates.length,updates.map(x=>listRow(x.title,note([pretty(lastUpdate(x)),x.officialInfo,x.officialDateChecked&&'Deadline '+pretty(x.date)].filter(Boolean).join(' · ')),button('View','acEdit',key(x)))).join('')):'';
+ const start=title+nav+controls+changes;
+ const byDate=(x,y)=>(x.start||'9999').localeCompare(y.start||'9999');
+ const meetings=list.slice().sort(byDate);
+ const next=x=>ds.find(d=>d.item===x||(!fund&&related(d.item).includes(x)));
+ const watch=[...events,...gs.filter(g=>g.watch)].filter(x=>fits(x)&&!['Attended','Cancelled'].includes(x.status)&&(x.status==='Monitoring'||x.watch||!x.start));
+ if(tab==='Overview'){
+ const budgetEvents=list.filter(x=>!filter.year||!x.start||x.start.startsWith(filter.year));
+ const sum=budgetEvents.filter(x=>x.status!=='Cancelled').reduce((a,x)=>{for(const [k,v] of Object.entries(totals(x)))a[k]=(a[k]||0)+v;return a},{});
+ const stats='<div class="stats">'+[['cost','Expected cost'],['confirmed','Confirmed'],['gap','Uncovered']].map(([k,t])=>'<div class="stat"><span>'+t+'</span><strong>'+money(sum[k]||0)+'</strong></div>').join('')+'</div>';
+ const waiting=gs.filter(g=>fits(g)&&['Submitted','Waiting','Awaiting decision'].includes(g.status));
+ return start+stats+'<div class="grid"><div class="stack">'+panel('Deadlines',dateRows(active.filter(d=>d.date)),{action:button('Export .ics','calendar-export')})+
+ panel('Travel budget',note('Actual costs replace estimates by category. Pending amounts do not reduce the gap.')+table(['Event','Cost','Confirmed','Gap'],budgetEvents.filter(x=>x.status!=='Cancelled').map(x=>[open(x),...['cost','confirmed','gap'].map(k=>money(totals(x)[k]))]))+note(['estimate','actual','pending','paid','advance'].map((k,i)=>['Estimated','Actual','Pending','Received','Cash to cover'][i]+' '+money(sum[k]||0)).join(' · ')))+'</div><div class="stack">'+
+ panel('Waiting for decisions',waiting.map(x=>listRow(x.title,note(x.waiting||x.status)+status(x),button('View','acEdit',key(x)))).join('')||empty('No pending decisions.'),{action:button('Add funding','acEdit',frag('pipeline',''))})+
+ panel('Monitoring',watch.map(x=>listRow(x.title,url(x.url)+note(x.review?'Review '+pretty(x.review):x.status)+status(x),button('View','acEdit',key(x)))).join('')+(active.some(d=>!d.date)||!watch.length?dateRows(active.filter(d=>!d.date)):''))+
+ panel('Upcoming events',meetings.filter(x=>x.start>=today()&&x.status!=='Cancelled').slice(0,5).map(x=>listRow(x.title,note(pretty(x.start)+' · '+(x.location||'')),button('View','acEdit',key(x)))).join('')||empty('Add an event to plan a trip.'))+'</div></div>';
+ }
+ if(fund)return start+panel('Applications',table(['Application','Stage','Events','Requested','Awarded','Next date'],list.sort((a,b)=>a.status.localeCompare(b.status)).map(g=>[open(g)+url(g.url)+status(g)+(prepEntries(g).length?button('Prep steps','grant-checklist',g.id,'ghost'):''),badge(g.status),e(related(g).map(x=>x.title).join(', ')||'—'),money(+g.requested||0),money(+g.awarded||0),pretty(next(g)?.date)])));
+ const modes=filters(['Table','Calendar','Deadlines','Priority'],mode,'acMode');
+ if(mode==='Deadlines')return start+modes+panel('Event and funding deadlines',dateRows(active.filter(d=>events.includes(d.item)||related(d.item).some(x=>list.includes(x))).concat(ds.filter(d=>isGrant(d.item)&&!active.includes(d)&&related(d.item).some(x=>list.includes(x)))).sort(dateOrder)));
+ if(mode==='Calendar'){
+ const groups=new Map();
+ for(const x of meetings){const m=x.start?.slice(0,7)||'Unscheduled';if(!groups.has(m))groups.set(m,[]);groups.get(m).push(x)}
+ return start+modes+'<div class="stack">'+([...groups].map(([m,xs])=>panel(m==='Unscheduled'?m:new Date(m+'-01T12:00').toLocaleString('en',{month:'long',year:'numeric'}),xs.map(x=>listRow(x.title,note([pretty(x.start),x.end&&pretty(x.end),x.location].filter(Boolean).join(' · ')),button('View','acEdit',key(x)))).join(''))).join('')||empty('No scheduled events.'))+'</div>';
+ }
+ if(mode==='Priority')meetings.sort((a,b)=>a.priority.localeCompare(b.priority));
+ return start+modes+panel('Events · '+list.length,table(['Event','Dates','Priority','Participation','Funding','Next action'],meetings.map(x=>{
+ const d=next(x);
+ return [open(x)+note([x.location,x.country].filter(Boolean).join(', '))+url(x.url),pretty(x.start)+(x.end?note(pretty(x.end)):''),badge(x.priority,x.priority==='A'?'':'neutral'),e(x.status),e(coverage(x)),d?e(d.title)+note(pretty(d.date)):e(x.nextAction||'—')];
+ })));
+}
+const templates={
+ 'Conference':['60|Check eligibility and travel support','45|Request travel approval','30|Register','21|Book travel and accommodation','7|Prepare questions and reading','0|Save receipts'],
+ 'Travel grant':['45|Verify eligibility','35|Contact host','30|Request recommendation','21|Prepare research statement','14|Prepare travel budget','7|Review application','2|Submit application'],
+ 'Poster or talk':['30|Submit abstract','14|Prepare slides or poster','7|Rehearse presentation'],
+ 'Follow-up':['0|Record ideas and references','0|Send follow-up emails','0|Claim reimbursement']
+};
+const section=(label,html,expand=false)=>'<details class="ac-box"'+(expand?' open':'')+'><summary>'+e(label)+'</summary><div class="form-grid">'+html+'</div></details>';
+const day=(l,n,v)=>field(l,n,v,{type:'date'});
+const amount=(l,n,v)=>field(l,n,v,{type:'number',step:'0.01',min:0});
+const website=(l,n,v)=>field(l,n,v,{type:'url',maxLength:2000,placeholder:'https://…'});
+const line=(kind,data,html)=>'<div class="ac-item" data-row="'+kind+'" data-id="'+e(data.id||id())+'">'+html+button('Remove','acRemove','','ghost')+'</div>';
+function dateLine(d={}){
+ return line('date',d,field('Deadline or milestone','label',d.title,{required:true,placeholder:'Registration, abstract, decision…'})+pair(day('Date','when',d.date),select('Status','certainty',['Confirmed','Estimated','Unannounced','Rolling'],d.certainty||(!d.date?'Unannounced':'Confirmed')))+pair(field('Reminder · days before','remind',d.remind??1,{type:'number',min:0,max:365}),day('Last verified','verified',d.verified))+website('Source','source',d.source)+tick('finished','Completed',d.finished));
+}
+function stepLine(s={}){
+ const t=find('tasks',s.task);
+ return line('step',s,field('Action','action',s.title,{required:true})+pair(field('Days before','offset',s.offset||0,{type:'number',min:0,max:3650}),select('Relative to','anchor',anchors(),s.anchor))+tick('checked','Done',t?t.status==='Done':s.checked)+tick('plan',t?'Linked to Horizon':'Add to Horizon',!!t));
+}
+function anchors(){
+ return [['','Main date'],...Array.from(modal.querySelectorAll('[data-row=date]'),r=>[r.dataset.id,$('[name=label]',r).value||'New date'])];
+}
+function allocation(l={}){
+ const choices=refs('events').slice(1);
+ if(l.event&&!find('events',l.event))choices.push([l.event,'Previously linked event']);
+ return line('allocation',l,select('Event','event',choices,l.event)+pair(amount('Allocated €','amount',l.amount),amount('Received €','paid',l.paid))+select('Reimbursement','reimbursement',['Not filed','Filed','Approved','Paid','Direct payment'],l.reimbursement));
+}
+function edit(collection,k='',preset={}){
+ const g=collection==='pipeline',x=k?find(collection,k):preset;
+ if(!x)return;
+ draft={collection,x,k};
+ const core=field('Title','title',x.title,{required:true})+pair(select('Type','kind',g?['Grant','Fellowship']:['Conference','Research school','Workshop','Research visit','Seminar','Other'],x.kind),select(g?'Stage':'Participation','status',g?grantStages:['Monitoring','Interested','Applying','Applied','Accepted','Registered','Waitlisted','Declined','Attended','Cancelled'],x.status))+
+ (g?day('Application deadline','date',x.date):pair(day('Starts','start',x.start),day('Ends','end',x.end))+pair(field('City or venue','location',x.location),field('Country','country',x.country))+pair(select('Priority','priority',[['A','A · Essential'],['B','B · Recommended'],['C','C · Optional'],['D','D · Watchlist']],x.priority||'B'),field('Next action','nextAction',x.nextAction)))+
+ website('Official page','url',x.url)+url(x.url)+field('Topics · comma separated','topics',x.topics,{placeholder:'Arithmetic geometry, Hodge theory'});
+ const details=g?section('Funding and linked events',pair(amount('Requested €','requested',x.requested),amount('Awarded €','awarded',x.awarded))+note('Allocate the requested amount while pending. Once awarded, allocate only confirmed amounts.')+'<div class="form-grid" id="acLinks">'+links(x).map(allocation).join('')+'</div>'+(state.events.length?button('Link event','acLink'):note('Save an event first to allocate funding.')),true)+
+ section('Requirements and contacts',field('Funding body','institution',x.institution)+area('Eligibility and eligible expenses','eligibility',x.eligibility)+area('Documents, host and letters','requirements',x.requirements)+field('Waiting on','waiting',x.waiting)+area('Notes','details',x.details)+(x.prep?area('Existing preparation · days | action','prep',x.prep):'')):
+ section('Research and participation',field('Institution','institution',x.institution)+area('Research relevance and objective','relevance',x.relevance)+field('Speakers and people to meet','people',x.people)+pair(select('Poster','poster',['None','Considering','Submitted','Accepted','Presented','Rejected'],x.poster),select('Talk','talk',['None','Considering','Submitted','Accepted','Presented','Rejected'],x.talk))+area('Application requirements','requirements',x.requirements)+area('Notes','details',x.details)+['projects','reading'].map(c=>section(c==='projects'?'Projects':'Reading',state[c].map(r=>tick(c+'-'+r.id,r.title,arr(x[c]).includes(r.id))).join('')||note('No entries yet.'))).join('')+
+ select('Related conference submission','submission',[['','None'],...state.pipeline.filter(r=>r.kind==='Conference').map(r=>[r.id,r.title])],x.submission))+
+ section('Travel and funding',costs.map(c=>pair(amount(c+' estimate €','estimate'+c,x['estimate'+c]),amount('Actual €','actual'+c,x['actual'+c]))).join('')+note('Confirmed '+money(totals(x).confirmed)+' · Uncovered '+money(totals(x).gap))+linked(x).map(y=>note(y.title+' · '+y.status)).join(''))+
+ section('After the event',note('Use the Follow-up checklist to schedule actions in Horizon.')+area('Ideas, references and contacts','ideas',x.ideas)+area('Questions and follow-up','followup',x.followup),x.status==='Attended');
+ const deadlines=section('Dates · '+arr(x.dates).length,'<div class="form-grid" id="acDates">'+arr(x.dates).map(dateLine).join('')+'</div>'+button('Add date','acDate'),!!arr(x.dates).length);
+ const reusable=[...state.events,...grants()].filter(r=>r!==x&&arr(r.steps).length).map(r=>[key(r),'Copy · '+r.title]);
+ const checklist=section('Checklist · '+arr(x.steps).length,note('Main date uses the event start or application deadline. Removing a linked step keeps the task in Horizon.')+pair(select('Template','template',[...Object.keys(templates),...reusable],g?'Travel grant':'Conference'),button('Apply template','acTemplate'))+'<div id="acSteps" class="form-grid"></div>'+button('Add step','acStep')+tick('planAll','Add all unfinished steps to Horizon'),!!arr(x.steps).length);
+ const verified=(x.officialInfo||x.officialDateChecked)?'<div class="callout">'+
+  (x.officialInfo?'<strong>Funding update · '+e(pretty(x.officialChecked))+'</strong>'+note(x.officialInfo)+url(x.officialSource||x.url):'')+
+  (x.officialDateChecked?'<div>Deadline verified · '+e(pretty(x.officialDateChecked))+' '+url(x.officialDateSource)+'</div>':'')+'</div>':'';
+ const monitoring=section('Manual page checks',day('Next review','review',x.review)+tick('watch','Also check in this browser when opening the pipeline',x.watch)+note('Browser checks require a public HTTPS page that allows access. This setting is independent of scheduled checks. Review suggestions before changing dates.')+button('Check page','acCheck')+area('Or paste the announcement','paste','')+button('Extract dates','acExtract')+'<div class="ac-note" id="acResult"></div>'+note(x.snapshot?'Last check '+x.checkedAt+'\n'+x.snapshot:''));
+ dialog((k?'Edit ':'Add ')+(g?'funding':'event'),form('academic',verified+core+deadlines+checklist+details+monitoring,'Save'));
+ $('#acSteps',modal).innerHTML=arr(x.steps).map(stepLine).join('');
+}
+function rows(kind){
+ return Array.from(modal.querySelectorAll('[data-row='+kind+']'),r=>({id:r.dataset.id,...Object.fromEntries(Array.from(r.querySelectorAll('input,select'),i=>[i.name,i.type==='checkbox'?i.checked:i.value.trim()]))}));
+}
+function save(f){
+ const {collection,x,k}=draft,g=collection==='pipeline',data=readForm(f);
+ const item={...x,id:k||id(),updated:Date.now()};
+ for(const el of f.querySelectorAll('input,textarea,select')){
+  if(el.closest('[data-row]')||['paste','template','planAll'].includes(el.name)||/^(reading|projects)-/.test(el.name))continue;
+  item[el.name]=el.type==='checkbox'?el.checked:data[el.name];
+ }
+ if(!item.title)throw Error('Enter a title.');
+ if(item.end&&!item.start)throw Error('Choose a start date first.');
+ if(item.start&&item.end&&item.end<item.start)throw Error('End date precedes start.');
+ if(item.url&&!url(item.url))throw Error('Use an HTTP or HTTPS link.');
+ if(draft.snapshot&&draft.url===item.url){item.snapshot=draft.snapshot;item.checkedAt=today()}
+ else if(item.url!==x.url){delete item.snapshot;delete item.checkedAt}
+ item.dates=rows('date').map(r=>{
+  if(!r.label||(!r.when&&['Confirmed','Estimated'].includes(r.certainty)))throw Error('Check the deadline name and date.');
+  return {...r,title:r.label,date:r.when,certainty:r.when&&r.certainty==='Unannounced'?'Confirmed':r.certainty};
+ });
+ if(g){
+  item.academicForm=true;item.allocations=rows('allocation');
+  const ls=links(item),limit=Number(item.status==='Awarded'?item.awarded:item.requested);
+  if(new Set(ls.map(l=>l.event)).size!==ls.length)throw Error('Use one allocation per event.');
+  if(ls.some(l=>+l.paid>+l.amount)||Math.round(ls.reduce((a,l)=>a+Number(l.amount),0)*100)>Math.round(limit*100))throw Error('Check received amounts and the total allocated against the grant.');
+ }else for(const c of ['projects','reading'])item[c]=state[c].filter(r=>data[c+'-'+r.id]).map(r=>r.id);
+ item.steps=rows('step');
+ if(item.steps.some(s=>!s.action))throw Error('Enter an action for each step.');
+ for(const s of item.steps){
+  const old=arr(x.steps).find(a=>a.id===s.id),t=find('tasks',old?.task);
+  s.title=s.action;
+  if(!s.plan&&!(data.planAll&&!s.checked))continue;
+  const anchor=s.anchor?item.dates.find(d=>d.id===s.anchor)?.date:item.start||item.date;
+  const date=anchor?shift(anchor,-Number(s.offset)):'';
+  const task=t||{id:id(),role:'Service',status:'Next',minutes:20,planDate:'',lastTouched:today(),details:item.title,academicId:item.id};
+  if(!t||task.title===old.title)task.title=s.title;
+  if(task.status!=='Done'&&!s.checked&&(!t||(task.date||'')===old.autoDate)){
+   task.date=date;s.autoDate=date;
+   if(!t||(old.autoPlan!==undefined&&task.planDate===old.autoPlan)){task.planDate=date;s.autoPlan=date}
+  }else if(t){s.autoDate=old.autoDate;s.autoPlan=old.autoPlan}
+  if(!t)state.tasks.push(task);
+  if(s.checked!==(task.status==='Done'))setTaskStatus(task,s.checked?'Done':'Next',task.status,false);
+  s.task=task.id;
+ }
+ if(k)Object.assign(x,item);else state[collection].push(item);
+ closeDialog();commit('Saved.');
+}
+function extract(html){
+ const text=html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&nbsp;|\s+/g,' ');
+ return [...new Set(text.match(/.{0,45}(?:\b\d{4}-\d\d-\d\d|\b\d{1,2}[\/.]\d{1,2}[\/.]\d{2,4}|\b\d{1,2}\s+[a-z]{3,10}\s+\d{4}|\b[a-z]{3,10}\s+\d{1,2},?\s+\d{4}).{0,30}/gi)||[])].slice(0,15).join('\n');
+}
+async function scan(u){
+ const target=new URL(u);
+ if(target.protocol!=='https:'||target.username||target.password||target.search||target.hash||!/^([a-z0-9-]+\.)+[a-z]{2,}$/i.test(target.hostname)||/\.(local|internal|localhost)$/i.test(target.hostname))throw Error();
+ const r=await fetch(target,{credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',signal:AbortSignal.timeout(9000)});
+ if(!r.ok||Number(r.headers.get('content-length'))>2000000)throw Error();
+ return extract((await r.text()).slice(0,2000000));
+}
+let scans=new Map();
+function monitor(){
+ for(const x of [...state.events,...grants()]){
+  if(!x.watch||!x.url||scans.has(x.url))continue;
+  scans.set(x.url,'Checking…');
+  scan(x.url).then(s=>scans.set(x.url,s||'No dates found')).catch(()=>scans.set(x.url,'Check manually')).finally(()=>{
+   if(!modal.open&&document.querySelector('[data-action="acTab"]'))render();
+  });
+ }
+}
+function status(x){
+ const r=scans.get(x.url);
+ return !x.watch||!r?'':note(['Checking…','Check manually','No dates found'].includes(r)?r:r===x.snapshot?'Dates unchanged':x.snapshot?'Changes to review':'Review detected dates');
+}
+function result(s){
+ const out=$('#acResult',modal);
+ out.textContent=s||'No dates detected. Review the official page manually.';
+ if(s){draft.snapshot=s;draft.url=$('[name=url]',modal).value.trim()}
+}
+const actions={
+ acEdit:v=>edit(...split(v)),
+ acTab:v=>{tab=v;filter={};render()},
+ acHome:()=>{tab='Overview';filter={};go('pipeline')},
+ acClear:()=>{filter={};render()},
+ acMode:v=>{mode=v;render()},
+ acOld:v=>{const x=find('pipeline',v);edit('events','',{title:x.title,submission:v,details:x.details})},
+ acDate:()=>$('#acDates',modal).insertAdjacentHTML('beforeend',dateLine()),
+ acStep:()=>$('#acSteps',modal).insertAdjacentHTML('beforeend',stepLine()),
+ acLink:()=>$('#acLinks',modal).insertAdjacentHTML('beforeend',allocation()),
+ acRemove:(_,b)=>{b.closest('[data-row]').remove();refreshAnchors()},
+ acTemplate:()=>{
+  const existing=new Set(rows('step').map(s=>s.action));
+  const choice=$('[name=template]',modal).value;
+  const steps=templates[choice]?.map(v=>{const [offset,title]=v.split('|');return {offset,title}})||arr(find(...split(choice))?.steps);
+  for(const {offset,title} of steps){
+   if(!existing.has(title)){$('#acSteps',modal).insertAdjacentHTML('beforeend',stepLine({offset,title}));existing.add(title)}
+  }
+ },
+ acExtract:()=>result(extract($('[name=paste]',modal).value)),
+ acCheck:async()=>{
+  const u=$('[name=url]',modal).value.trim(),d=draft,output=$('#acResult',modal);
+  output.textContent='Checking…';
+  try{const s=await scan(u);if(draft===d&&$('[name=url]',modal)?.value.trim()===u){scans.set(u,s);result(s)}}
+  catch{output.textContent='Could not read this page. Paste its announcement below.'}
+ }
+};
+function refreshAnchors(){
+ for(const s of modal.querySelectorAll('[name=anchor]'))s.innerHTML=options(anchors(),s.value);
+}
+document.addEventListener('change',ev=>{
+ const el=ev.target;
+ if(el.dataset.ac){filter[el.dataset.ac]=el.value;render()}
+ if(el.name==='label'&&el.closest('[data-row=date]'))refreshAnchors();
+});
+function linkOld(x){
+ const y=state.events.find(y=>y.submission===x.id);
+ return y?button('Open event','acEdit',key(y),'ghost'):button('Plan attendance','acOld',x.id,'ghost');
+}
+return {actions,edit,linkOld,refresh:()=>{scans.clear()},view:()=>{monitor();return view()},todayLine,calendar,save};
+})();
