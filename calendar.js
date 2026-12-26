@@ -247,7 +247,7 @@ globalThis.QuodCalendar=(()=>{
   function collectItems(workspace,{from,to,includeImported=true,timeZone=localZone()}={}){
     const items=[],add=(record,collection,kind,date,time='',minutes=0)=>{
       if(!dayValid(date)||!record?.id) return;
-      const identity=record.calendarIdentity||(collection==='tasks'?(['Planned task','Completed task'].includes(kind)?'plan':'due'):collection);
+      const identity=record.calendarIdentity||(collection==='tasks'?(['Planned task','Completed task','Meeting'].includes(kind)?'plan':'due'):collection);
       const item={id:'quod-'+collection+'-'+record.id+'-'+identity,uid:'quod-'+collection+'-'+record.id+'-'+identity+'@quod.local',title:record.title,kind,collection,recordId:record.id,source:'quod',busy:false,description:[record.details,minutes&&minutes+' minutes planned'].filter(Boolean).join('\n')};
       if(/^([01]\d|2[0-3]):[0-5]\d$/.test(time)){item.start=stampForDay(date,time,timeZone);item.end=item.start+Math.max(0,Number(minutes)||0)*60000;item.allDay=false;item.busy=item.end>item.start&&['meetings','tasks'].includes(collection);}
       else {item.startDate=date;item.endDate=shiftDay(record.calendarEnd||date,1);item.allDay=true;}
@@ -255,7 +255,7 @@ globalThis.QuodCalendar=(()=>{
     };
     for(const task of workspace.tasks||[]){
       if(task.archivedAt) continue;
-      add(task,'tasks',task.status==='Done'?'Completed task':'Planned task',task.planDate,task.startTime,task.minutes);
+      add(task,'tasks',task.role==='Meeting'?'Meeting':task.status==='Done'?'Completed task':'Planned task',task.planDate,task.startTime,task.minutes);
       if(task.status!=='Done'&&task.date&&task.date!==task.planDate) add(task,'tasks',task.status==='Waiting'?'Follow-up':'Task deadline',task.date);
     }
     for(const project of workspace.projects||[]){
@@ -318,9 +318,10 @@ function calendarItemRow(item){
 function calendarView(){
   const start=validDay(calendarStart)?calendarStart:startOfWeek(),span=calendarMode==='week'?7:30,end=shift(start,span),calendar=loadCalendar(state.calendar);
   const items=QuodCalendar.collectItems(state,{from:start,to:end});
+  const appointments=items.filter(item=>item.source==='import'||item.kind==='Meeting');
   const dates=Array.from({length:span},(_,index)=>shift(start,index));
   const contents=dates.map(day=>{
-    const events=QuodCalendar.itemsOnDay(items,day),busy=QuodCalendar.busyMinutes(calendar.events,day,{workStart:calendar.workStart,workEnd:calendar.workEnd});
+    const events=QuodCalendar.itemsOnDay(items,day),busy=QuodCalendar.busyMinutes(appointments,day,{workStart:calendar.workStart,workEnd:calendar.workEnd});
     if(calendarMode==='agenda'&&!events.length) return '';
     return '<section class="calendar-day'+(day===today()?' calendar-today':'')+'"><header><p class="eyebrow">'+e(displayDate(day,{weekday:'long'}))+'</p>'+
       '<h2><time datetime="'+day+'">'+e(displayDate(day,{month:'short',day:'numeric'}))+'</time></h2>'+iconButton('Add a task for '+displayDate(day),'plus','calendar-add-task',day)+'</header>'+
@@ -336,7 +337,7 @@ function calendarView(){
     (imported?'<p class="meta calendar-import-status">'+e(imported.name)+' · imported through '+e(displayDate(imported.through,{month:'short',day:'numeric',year:'numeric'}))+'. Import again to refresh changes.</p>':'')+
     '<div class="calendar-'+calendarMode+'">'+(contents||empty('No events in this period.'))+'</div>'+
     '<div class="section-gap">'+panel('Plan around your calendar',txt('Imported events stay in your calendar. Review their effect on your research time before changing a budget.','muted')+
-      '<div class="inline wrap-inline compact">'+button('Review available time','calendar-budget','','secondary')+button('Advisor meetings','page','advisor','ghost')+'</div>',{className:'subtle'})+'</div>';
+      '<div class="inline wrap-inline compact">'+button('Review available time','calendar-budget','','secondary')+button('All meetings','page','advisor','ghost')+'</div>',{className:'subtle'})+'</div>';
 }
 function calendarImportDialog(){
   pendingCalendarImport=null;

@@ -150,3 +150,20 @@ test('only meetings with a known time and duration reserve calendar time',()=>{
   assert.equal(items[1].busy,false);
   assert.equal(C.busyMinutes(items,'2026-12-07',{timeZone:'UTC',workStart:'09:00',workEnd:'17:00'}),90);
 });
+
+test('a meeting task owns a single appointment with a stable calendar identity and a separate optional due date',()=>{
+  const record={id:'m',role:'Meeting',status:'Next',title:'Review draft',planDate:'2026-12-07',startTime:'11:00',minutes:45,notes:'Do not export this text'};
+  const entries=patch=>C.collectItems({tasks:[{...record,...patch}]},options);
+  const items=entries({});
+  assert.equal(items.length,1);
+  assert.equal(items[0].kind,'Meeting');
+  assert.equal(items[0].collection,'tasks');
+  assert.equal(C.busyMinutes(items,record.planDate,options),45);
+  assert.equal(entries({status:'Done'})[0].uid,items[0].uid);
+  assert.equal(entries({startTime:'14:30'})[0].uid,items[0].uid);
+  assert.notEqual(entries({date:'2026-12-09'})[1].uid,items[0].uid);
+  assert.equal(entries({date:record.planDate}).length,1);
+  assert.equal(entries({archivedAt:'2026-12-02'}).length,0);
+  assert.equal(entries({planDate:''}).length,0);
+  assert.doesNotMatch(C.toICS(items),/Do not export/);
+});

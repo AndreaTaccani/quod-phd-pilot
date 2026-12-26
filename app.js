@@ -10,7 +10,7 @@ const pilotInvite=!exampleWorkspace&&query.get('pilot')==='1';
 const staticPilotHost=Boolean(document.querySelector('meta[name="quod-static-pilot"]'));
 const workspaceStore=window.quodAccount?.device??window.localStorage;
 const STORE = window.quodAccount?.key ?? ((staticPilotHost?'quod.phd-pilot.v1':'fieldnote.phd.v1'+(pilotLaunch?'.pilot.'+pilotLaunch:''))+(exampleWorkspace?'.example':''));
-const roles = ['Research','Teaching','Service','Personal'];
+const roles = ['Research','Meeting','Teaching','Service','Personal'];
 const taskStages = ['Next','Waiting','Done'];
 const milestoneStages = ['Planned','In progress','Waiting','Done'];
 const readStages = ['To skim','Deep read','Synthesize','Synthesized'];
@@ -21,7 +21,7 @@ const cvKinds = ['Talk','Paper accepted','Guest lecture','Award','Other CV item'
 const logKinds = ['Effort','Learning','Negative result','Reflection','Task done','Focus','Writing','Reading','Shutdown','Milestone done','Chapter cleared',...cvKinds];
 const pages = [
   ['WORKSPACE',[['today','Today','sun'],['tasks','All tasks','map'],['projects','Projects','columns'],['calendar','Calendar','calendar'],['roadmap','Roadmap','checklist'],['focus','Focus & writing','timer']]],
-  ['RESEARCH',[['programma','Programma','compass'],['reading','Library','book'],['pipeline','Academic pipeline','columns'],['advisor','Advisor meetings','people'],['log','Progress','journal']]],
+  ['RESEARCH',[['programma','Programma','compass'],['reading','Library','book'],['pipeline','Academic pipeline','columns'],['advisor','Meeting notes','people'],['log','Progress','journal']]],
   ['SUPPORT',[['room','Co-working room','people'],['wellbeing','Wellbeing','leaf'],['settings','Settings & export','settings']]]
 ];
 const pageNames = {...Object.fromEntries(pages.flatMap(group => group[1].map(([key,label]) => [key,label]))),projects:'Research',calendar:'Plan',log:'Review'};
@@ -324,12 +324,13 @@ function listRow(title, line='', actions='', visual='') {
 function filters(values, current, action) {
   return '<div class="filters">'+values.map(value=>'<button type="button" class="chip-button'+(current===value?' selected':'')+'" aria-pressed="'+(current===value)+'" data-action="'+action+'" data-value="'+e(value)+'">'+e(value)+'</button>').join('')+'</div>';
 }
-function taskRow(task, detail=false, showTime=false, {startNow=false}={}) {
+function taskRow(task, detail=false, showTime=false, {startNow=false,featured=false}={}) {
   const completed=task.status==='Done';
   const milestone=find('milestones',task.milestone);
   const project=detail?taskProject(task):null;
   const section=taskProjectSection(task,project);
   return '<div class="task-row'+(completed?' done':'')+'"><button type="button" class="task-check" aria-label="Done: '+e(task.title)+'" aria-pressed="'+completed+'" data-action="toggle-task" data-value="'+e(task.id)+'">'+(completed?glyph('check'):'')+'</button><div class="grow"><button class="task-title" type="button" data-action="edit" data-value="'+e(frag('tasks',task.id))+'">'+e(task.title)+'</button><div class="task-meta">'+badge(taskKind(task)==='reading'?'Reading':task.role||'Research',lower(task.role||''))+
+    (task.role==='Meeting'&&task.attendees?txt(task.attendees,'meta'):'')+
     (task.status==='Waiting'?badge(task.waiting?'Waiting on '+task.waiting:'Waiting','wait'):'')+
     (detail&&milestone?badge(milestone.title,'neutral'):'')+
     (project?badge(project.title,'neutral'):'')+
@@ -341,7 +342,7 @@ function taskRow(task, detail=false, showTime=false, {startNow=false}={}) {
     ((detail||task.planDate===today())&&task.returnCue?txt('Return cue · '+task.returnCue,'meta format'):'')+'</div>'+
     (startNow&&openAction(task)?iconButton('Start '+task.title+' now','play','start-now',task.id):'')+
     (task.minutes?'<span class="task-time">'+glyph('clock')+e(task.minutes)+' min</span>':'')+
-    (completed?'':'<div class="row-actions">'+iconButton('Plan '+task.title,'calendar','reset-plan',task.id)+(!startNow&&canWork(task)?iconButton('Focus on '+task.title,'play','focus-task',task.id):'')+'</div>')+'</div>';
+    (completed?'':'<div class="row-actions">'+iconButton('Plan '+task.title,'calendar','reset-plan',task.id)+(!featured&&!startNow&&canWork(task)?iconButton('Focus on '+task.title,'play','focus-task',task.id):'')+'</div>')+'</div>';
 }
 function focusState() {
   const f=state.focus;
@@ -368,33 +369,40 @@ function firstBlockForm() { return quickTaskPanel(); }
 function dash() {
   if(zoom==='week') return weekView();
   if(zoom!=='day') return planningZoom();
-  const tasks=currentPlan(), next=tasks.find(t=>t.status==='Next');
+  const tasks=currentPlan(), open=tasks.filter(t=>t.status==='Next'),done=tasks.filter(t=>t.status==='Done');
+  const next=open.find(t=>t.primaryDay===today())||open.find(t=>t.role!=='Meeting');
   const budget=researchBudget(today()), commitment=researchCommitmentFor(today()), planned=commitment.committedMinutes;
   const date=displayDate(today(),{weekday:'long',month:'long',day:'numeric'});
+  const shortDate=displayDate(today(),{weekday:'short',month:'short',day:'numeric'});
   const first=!state.tasks.length;
   const activeTimer=state.focus.status!=='idle';
   const rest=workRestDay(today());
   const over=planned>budget;
   const ratio=budget?Math.min(100,Math.round(planned/budget*100)):planned?100:0;
-  const nextCard=next?'<section class="next-card"><p class="eyebrow">Up next</p><h2>'+e(next.title)+'</h2>'+txt([taskProject(next)?.title,workDuration(num(next.minutes))].filter(Boolean).join(' · '),'muted')+
-    (next.doneLooks&&next.doneLooks!==next.title?txt('Done when '+next.doneLooks,'meta compact'):'')+
+  const nextCard=next?'<section class="next-card"><p class="eyebrow">Up next</p>'+
+    taskRow(next,false,false,{featured:true})+
+    (taskProject(next)?.title?txt(taskProject(next).title,'meta compact'):'')+
     '<div class="inline wrap-inline compact">'+button(activeTimer?'Open timer':'Start working',activeTimer?'show-timer':'start-planned',next.id,'primary','play')+
     button('Make it easier to start','friction',next.id,'ghost')+'</div></section>':'';
-  const open=tasks.filter(t=>t.status!=='Done'), done=tasks.filter(t=>t.status==='Done');
-  return '<header class="page-head day-heading"><div><p class="eyebrow">Today</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button('Plan','page','calendar','secondary','calendar')+'</header>'+
-    academic.todayLine()+'<div class="today-layout"><div class="today-main stack">'+(first?quickTaskPanel():nextCard+quickTaskPanel(true))+
-    (!first?panel('Your day',open.length?open.map(t=>taskRow(t)).join(''):empty('Nothing planned for today. Add a task or choose from your saved work.'),{action:button('Suggest my day','suggest-day','','secondary','spark')}):'')+
+  const restOfDay=open.filter(t=>t!==next);
+  const suggest=button('Suggest my day','suggest-day','','secondary','spark');
+  const list=restOfDay.length?panel(next?'Also today':'Your day',restOfDay.map(t=>taskRow(t)).join(''),{action:suggest}):'';
+  return '<header class="page-head day-heading"><h1 tabindex="-1"><time datetime="'+today()+'"><span class="full-date">'+e(date)+'</span><span class="short-date">'+e(shortDate)+'</span></time></h1>'+
+    button('Plan','page','calendar','secondary','calendar')+'</header>'+
+    academic.todayLine()+'<div class="today-layout"><div class="today-main stack">'+
+    (first?quickTaskPanel():nextCard+list+quickTaskPanel(true))+
     (done.length?'<details class="completed-today"><summary>'+done.length+' completed today</summary>'+done.map(t=>taskRow(t)).join('')+'</details>':'')+
     smartSuggestionsPanel()+resumeWorkPanel()+
-    '<div class="today-links">'+button('All tasks','page','tasks','ghost','map')+button('Projects','page','projects','ghost','columns')+button('Close day','shutdown','','ghost','moon')+'</div></div>'+
+    '<div class="today-links">'+(!first&&!list?suggest:'')+button('All tasks','page','tasks','ghost','map')+button('Projects','page','projects','ghost','columns')+button('Close day','shutdown','','ghost','moon')+'</div></div>'+
     '<aside class="today-side stack">'+panel('Research time','<div class="budget-top"><div class="budget-remaining"><span class="meta">Remaining planned work</span><strong data-research-remaining>'+e(workDuration(Math.ceil(commitment.reservedMinutes)))+'</strong></div>'+button('Adjust budget','work-day',today(),'ghost')+'</div>'+
       weekSummaryLine()+
       '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Research time against budget" aria-valuetext="'+e(researchPlanSummary(tasks,budget))+'"></progress>'+txt(researchPlanSummary(tasks,budget,today(),true),'meta')+
-      txt(rest?'Marked as a rest day. You can still add work if you choose.':workBudgetExplanation(today()),'meta compact')+
-      (over?txt('Your budget is a target, not a limit. You can keep this plan, add more work, or move tasks to another day.','meta compact'):'')+
+      (rest?txt('Rest day · You can still plan work.','meta compact'):'')+
+      (over?txt('Keep this plan or move a task to another day.','meta compact'):'')+
       (first?button('Plan the week','weekly-current','','ghost','calendar'):'')+
-      '<details class="compact"><summary>Working hours</summary>'+button('Teaching & work hours','work-hours','','ghost')+'</details>')+
-    (activeTimer||!first?'<div id="today-timer">'+timerPanel()+'</div>':'')+todayCalendarPanel()+
+      '<details class="compact"><summary>Working hours</summary>'+txt(workBudgetExplanation(today()),'meta compact')+button('Teaching & work hours','work-hours','','ghost')+'</details>')+
+    (activeTimer?'<div id="today-timer">'+timerPanel()+'</div>':'')+todayCalendarPanel()+
+    (!activeTimer&&!first?'<div id="today-timer">'+timerPanel()+'</div>':'')+
     (state.logs.length?finishFeed():'')+'</aside></div>';
 }
 
@@ -423,7 +431,7 @@ function horizonMatches() {
     const milestone=milestones.get(task.milestone);
     const project=projects.has(task.project)?task.project:milestone?.project;
     const section=sections.get(task.section);
-    const text=[task.title,task.details,task.tag,task.waiting,task.doneLooks,task.returnCue,projects.get(project),milestone?.title,
+    const text=[task.title,task.details,task.tag,task.waiting,task.attendees,task.questions,task.materials,task.notes,task.doneLooks,task.returnCue,projects.get(project),milestone?.title,
       section?.project===project?section?.title:''].join(' ').normalize('NFKC').toLowerCase();
     return terms.every(term=>text.includes(term));
   });
@@ -565,19 +573,25 @@ function publicationBoard() {
     '<div class="stack">'+(review.length?panel('Dates to review',review.map(x=>listRow(x.title,txt(x.item.title+' · '+displayDate(x.date)),x.key==='deadline'?edit('pipeline',x.item):button('Checklist','grant-checklist',x.item.id,'ghost'))).join('')):'')+
     panel('Waiting on',state.pipeline.filter(item=>item.waiting&&!['Published','Closed','Awarded'].includes(item.status)).map(item=>listRow(item.title,txt(item.waiting),edit('pipeline',item))).join('')||empty('Add a dependency to any pipeline item.'))+'</div></div>';
 }
+// Appointments made through Add task live in tasks only. A view over both
+// collections keeps the calendar, notes and completion state in sync.
+function meetingRecords(){
+  return [...state.meetings.map(m=>({record:m,collection:'meetings',date:m.date})),
+    ...state.tasks.filter(t=>t.role==='Meeting'&&!t.archivedAt).map(t=>({record:t,collection:'tasks',date:t.planDate}))];
+}
 function advisorView() {
-  const ordered=[...state.meetings].sort(dateOrder);
+  const ordered=meetingRecords().sort((a,b)=>dateOrder(a,b)||(a.record.startTime||'99:99').localeCompare(b.record.startTime||'99:99'));
   function section(meetings) {
-    return meetings.map(m=>listRow(m.title,txt([displayDate(m.date,{month:'short',day:'numeric',year:'numeric'}),m.attendees].filter(Boolean).join(' · '))+
+    return meetings.map(({record:m,collection,date})=>listRow(m.title,txt([date?displayDate(date,{month:'short',day:'numeric',year:'numeric'}):'Unscheduled',m.startTime,m.minutes?workDuration(num(m.minutes)):null,m.attendees].filter(Boolean).join(' · '))+
       (m.questions?'<p class="format small"><strong>Questions</strong><br>'+e(m.questions)+'</p>':'')+
       (m.materials?'<p class="format small"><strong>Materials</strong><br>'+e(m.materials)+'</p>':'')+
       (m.notes?'<p class="format small"><strong>Notes</strong><br>'+e(m.notes)+'</p>':'')+
-      (m.notes?button('Convert notes to tasks','extract',m.id,'ghost','plus'):''),edit('meetings',m))).join('');
+      (m.notes?button('Convert notes to tasks','extract',frag(collection,m.id),'ghost','plus'):''),edit(collection,m))).join('');
   }
-  return heading('Advisor meetings','Keep questions, materials, decisions, and follow-ups in one place.',button('Plan meeting','new','meetings','primary','plus'))+
-    '<div class="grid">'+panel('Upcoming meetings',section(ordered.filter(m=>!m.date||m.date>=today()))||empty('Plan a meeting or start a running list of questions.'))+
+  return heading('Meeting notes','Meetings added from your task list appear here too.',button('Plan meeting','new','meetings','primary','plus'))+
+    '<div class="grid">'+panel('Upcoming meetings',section(ordered.filter(m=>m.record.status!=='Done'&&(!m.date||m.date>=today())))||empty('Plan a meeting or start a running list of questions.'))+
     '<div class="stack">'+panel('Weekly update',txt('Prepare a draft with completed tasks, writing, reading, and questions. Review and copy it when you’re ready.','muted')+button('Prepare digest','digest','','secondary','journal'),{className:'subtle'})+
-    panel('Past meetings',section(ordered.filter(m=>m.date&&m.date<today()).reverse())||empty('Meeting records will appear here.'))+'</div></div>';
+    panel('Past meetings',section(ordered.filter(m=>m.record.status==='Done'||m.date&&m.date<today()).reverse())||empty('Meeting records will appear here.'))+'</div></div>';
 }
 function stats(items) {
   const blocks=items.filter(x=>x.kind==='Focus'&&x.blockCompleted).length;
@@ -869,8 +883,8 @@ function editDialog(collection,key='',preset={},isDraft=false) {
     area('Notes','details',item.details);
   const remove=existing?button('Delete','delete',frag(collection,key),'ghost danger'):'';
   const type=taskKind({...item,role:item.role||'Research'});
-  const title=collection==='tasks'&&type!=='small'?(existing?'Edit ':'Plan ')+(type==='reading'?'a reading block':'a research block'):(existing?'Edit ':'Add ')+label;
-  dialog(title,form('record',fields,'Save '+label,remove,frag(collection,key)));
+  const title=collection==='tasks'&&item.role==='Meeting'?'Edit meeting':collection==='tasks'&&type!=='small'?(existing?'Edit ':'Plan ')+(type==='reading'?'a reading block':'a research block'):(existing?'Edit ':'Add ')+label;
+  dialog(title,form('record',fields,'Save '+(collection==='tasks'&&item.role==='Meeting'?'meeting':label),remove,frag(collection,key)));
   if(collection==='tasks')syncTaskGoal($('form',modal));
 }
 function confirm(title,message,action,value,label) {
@@ -1025,7 +1039,7 @@ function setTaskStatus(t,status,previous,announce=true) {
   if(status==='Done')clearDecision(t);
   if(status==='Done'&&previous!=='Done'){
     t.doneDate=today();
-    if(t.planDate&&t.planDate!==t.doneDate){t.previousPlanDate=t.planDate;t.planDate='';t.primaryDay='';}
+    if(t.role!=='Meeting'&&t.planDate&&t.planDate!==t.doneDate){t.previousPlanDate=t.planDate;t.planDate='';t.primaryDay='';}
     t.completedEstimate=t.minutes;
     t.completedTag=t.tag||'';
     t.statusBeforeDone=previous==='Waiting'?'Waiting':'Next';
@@ -1037,9 +1051,20 @@ function setTaskStatus(t,status,previous,announce=true) {
       state.logs.push({id:t.cvEntry,kind:t.cvType,title:t.title,date:today(),details:t.details,task:t.id,created:Date.now()});
     }
     if(t.repeat&&t.repeat!=='None'&&!find('tasks',t.spawned)) {
-      const scheduled=t.date&&t.date>=today()?t.date:today();
+      const datedMeeting=t.role==='Meeting'&&validDay(t.planDate);
+      const scheduled=datedMeeting?t.planDate:t.date&&t.date>=today()?t.date:today();
       const repeatDay=t.repeat==='Monthly'?(t.repeatDay||dateIn(scheduled).getDate()):undefined;
       const next={...t,id:id(),status:'Next',date:nextOccurrence(scheduled,t.repeat,repeatDay),repeatDay,planDate:'',startTime:'',primaryDay:'',reviewedDue:'',spawnedFrom:t.id};
+      if(t.role==='Meeting'){
+        // Keep the appointment's time, never copy private notes into the next meeting.
+        if(datedMeeting){
+          next.planDate=next.date;
+          while(next.planDate<today())next.planDate=nextOccurrence(next.planDate,t.repeat,repeatDay);
+          next.date=t.date?shift(next.planDate,Math.round((dateIn(t.date)-dateIn(t.planDate))/86400000)):'';
+          next.startTime=t.startTime||'';
+        }
+        delete next.extracted;delete next.notes;delete next.questions;
+      }
       delete next.completion; delete next.cvEntry; delete next.doneDate; delete next.updated; delete next.spawned;
       delete next.actualMinutes;delete next.completedEstimate;delete next.completedTag;delete next.statusBeforeDone;
       t.spawned=next.id;
@@ -1094,8 +1119,13 @@ function saveRecord(formElement,data) {
     const completedSlot=current?.status==='Done'&&item.status==='Done'&&current.planDate;
     if(completedSlot)Object.assign(item,{planDate:current.planDate,planKind:taskKind(current),role:current.role});
     if(item.planDate&&item.planDate!==current?.planDate&&!validDay(item.planDate)) throw Error('Choose a valid work date.');
+    if(item.role==='Meeting')item.planKind='small';
     if(taskKind(item)!=='small'&&!researchBlock(item)) throw Error('Choose a maintenance task for this role.');
-    if(item.planDate&&!completedSlot){
+    if(item.role==='Meeting'){
+      if(!item.planDate)item.startTime='';
+      if(current?.role!=='Meeting'&&(!item.tag||item.tag===current?.tag&&['Research','Reading','Admin','Teaching','Personal'].includes(item.tag)))item.tag='Meeting';
+    }else if(current?.role==='Meeting'&&item.tag==='Meeting')item.tag='';
+    if(item.planDate&&!completedSlot&&!(item.role==='Meeting'&&current?.role==='Meeting'&&item.planDate===current.planDate&&item.planDate<today())){
       ensureSlot(item,item.planDate);
     }
     if(item.planDate!==current?.planDate) item.primaryDay='';
@@ -1197,8 +1227,17 @@ function digest(period='') {
 function actionLines(notes) {
   return notes.split(/\r?\n/).map(line=>line.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)?(?:\[[ xX]\]\s*)?/,'').trim()).filter(Boolean);
 }
+function findMeeting(key){
+  const [collection,id]=split(key);
+  if(collection==='meetings')return find('meetings',id);
+  if(collection==='tasks'){
+    const task=find('tasks',id);
+    if(task?.role==='Meeting'&&!task.archivedAt)return task;
+  }
+}
 function extractDialog(key) {
-  const m=find('meetings',key);
+  const m=findMeeting(key);
+  if(!m?.notes)return notify('Open the meeting to add notes first.');
   const lines=[...new Set(actionLines(m.notes))].filter(line=>!arr(m.extracted).includes(line));
   if(!lines.length) return notify('All note lines have already been converted into tasks.');
   dialog('Convert meeting notes',form('extract',txt('Select the lines to turn into tasks. You can edit them afterward.','muted')+
@@ -1594,13 +1633,14 @@ async function handleSubmit(target) {
     closeDialog();return commit('Reflection saved privately.');
   }
   if(method==='extract'){
-    const m=find('meetings',target.dataset.key);
+    const m=findMeeting(target.dataset.key);
+    if(!m?.notes)throw Error('Reopen the meeting to review its notes.');
     const lines=[...new Set(actionLines(m.notes))].filter(line=>!arr(m.extracted).includes(line));
     const chosen=lines.filter((_,i)=>data['line-'+i]==='on');
     if(!chosen.length) throw Error('Select at least one line.');
-    for(const title of chosen) state.tasks.push({id:id(),title:title.slice(0,180),role:'Research',status:'Next',minutes:30,lastTouched:today(),details:'From advisor meeting · '+m.title});
-    m.extracted=[...arr(m.extracted),...chosen];
-    closeDialog();return commit('Meeting actions saved in Horizon.');
+    for(const title of chosen) state.tasks.push({id:id(),title:title.slice(0,180),role:'Research',status:'Next',minutes:30,lastTouched:today(),project:m.project||'',details:'From meeting · '+m.title});
+    m.extracted=[...arr(m.extracted),...chosen];m.updated=Date.now();
+    closeDialog();return commit('Follow-ups saved in All tasks.');
   }
   if(method==='rest-date'){
     if(!state.rest.includes(data.date)) state.rest.push(data.date);
@@ -1643,7 +1683,8 @@ document.addEventListener('submit',async event=>{
 });
 document.addEventListener('input',event=>{
   const input=event.target;
-  if(input.closest('[data-form="quick-task"]')) updateQuickTaskPreview(input.form);
+  if(input.closest('[data-form="quick-task"]')&&!input.closest('[data-meeting-fields]')) updateQuickTaskPreview(input.form);
+  if(['planDate','date','startTime','minutes','role'].includes(input.name)&&input.form)updateMeetingConflict(input.form);
   if(input.name==='idea'&&input.closest('[data-form="fast-capture"]')) updateCapturePreview(input.form);
   if(input.name==='horizonSearch'&&input.closest('#workspace')){
     horizonQuery=input.value;
@@ -1882,13 +1923,16 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('change',event=>{
   const target=event.target;
-  if(target.closest('[data-form="quick-task"]')) updateQuickTaskPreview(target.form);
+  if(target.closest('[data-form="quick-task"]')){
+    if(target.name==='quickKind'&&target.value==='Meeting')$('.quick-options',target.form).open=true;
+    updateQuickTaskPreview(target.form);
+  }
   Programma.change(target);
   supportChange(target);
-  if(target.name==='role'&&target.value!=='Research'){
+  if(target.name==='role'){
     const form=target.closest('form');
     const kind=form&&$('[name=planKind]',form);
-    if(kind)kind.value='small';
+    if(kind)kind.value=target.value==='Research'?'deep':'small';
     if(form)syncTaskGoal(form);
   }
   if((target.name==='planKind'||target.name==='returnKind')&&target.form)syncTaskGoal(target.form);

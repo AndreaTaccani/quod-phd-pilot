@@ -69,7 +69,7 @@ function refreshBoard(target) {
       changed=true;
     }
     if(t.archivedAt||t.status==='Done'&&(!t.planDate||t.planDate<day)) continue;
-    if(t.status==='Next'&&t.planDate&&t.planDate<day){
+    if(t.status==='Next'&&t.role!=='Meeting'&&t.planDate&&t.planDate<day){
       moveToDecision(t,'carry',day);
       changed=true;
     }
@@ -130,6 +130,19 @@ function showGoalError(form,error) {
 function syncTaskGoal(form){
   const kind=$('[name=planKind],[name=returnKind]',form);
   if(!kind) return;
+  const meeting=form.elements.role?.value==='Meeting';
+  const extra=$('[data-meeting-fields]',form);
+  if(extra){
+    extra.hidden=!meeting;
+    extra.disabled=!meeting;
+    if(meeting)kind.value='small';
+    kind.closest('label').hidden=meeting;
+    const goalOptions=$('[data-goal-fields]',form)?.closest('details');
+    if(goalOptions)goalOptions.hidden=meeting;
+    if(meeting){
+      for(let d=extra.closest('details');d;d=d.parentElement.closest('details'))d.open=true;
+    }
+  }
   const goal=$('[data-goal-fields]',form);
   if(goal){
     goal.hidden=kind.value!=='deep';

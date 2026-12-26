@@ -261,7 +261,8 @@ function weekCapacity(start){
     const budget=day.rest?0:Math.min(researchBudget(date,logs,history),free(begin));
     const {spentMinutes,reservedMinutes,committedMinutes}=researchCommitmentFor(date);
     const open=state.tasks.filter(t=>openAction(t)&&!t.example&&t.planDate===date);
-    const other=open.filter(t=>!researchBlock(t)).reduce((sum,t)=>sum+num(t.minutes),0);
+    // Timed meetings already occupy a calendar interval, including overlaps.
+    const other=open.filter(t=>!researchBlock(t)&&!(t.role==='Meeting'&&validTime(t.startTime))).reduce((sum,t)=>sum+num(t.minutes),0);
     const space=free(Math.max(begin,now))-other-reservedMinutes;
     const available=past||day.rest?0:Math.max(0,Math.floor(Math.min(budget-committedMinutes,space)));
     const over=past||!open.length?0:Math.ceil(Math.max(0,committedMinutes-budget,-space));

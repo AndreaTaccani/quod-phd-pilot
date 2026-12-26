@@ -37,6 +37,10 @@
 
   function inferType(title) {
     const normalized = key(title);
+    // Only an appointment itself gets this type. "Schedule a meeting" is still admin.
+    if(/^(?:meet with|meeting with|(?:advisor|supervisor|team|group|lab|project|research) meeting)\b/.test(normalized)||normalized==='meeting'){
+      return {role:'Meeting',planKind:'small',category:'meeting',tag:'Meeting',defaultMinutes:30};
+    }
     if(/^(?:teach|grade|mark|prepare (?:the |a |an )?(?:class|lecture|tutorial|exercise|seminar)|plan (?:a |the )?(?:class|lecture|tutorial))\b/.test(normalized)) {
       return {role:'Teaching',planKind:'small',category:'teaching',tag:'Teaching',defaultMinutes:30};
     }
@@ -59,10 +63,10 @@
   }
   function typeFor(task) {
     const inferred = inferType(task?.title);
-    if(task?.role && task.role !== 'Research') return {...inferred,role:task.role,planKind:'small',category:task.role.toLowerCase(),defaultMinutes:task.role==='Teaching'?30:15};
+    if(task?.role && task.role !== 'Research') return {...inferred,role:task.role,planKind:'small',category:task.role.toLowerCase(),defaultMinutes:['Teaching','Meeting'].includes(task.role)?30:15};
     if(task?.planKind === 'reading') return {...inferred,role:'Research',planKind:'reading',category:'reading',defaultMinutes:30};
     // Explicit type wins: a task named "Read ..." can still be a writing block.
-    if(task?.planKind === 'deep' && inferred.planKind === 'reading') return {...inferred,role:'Research',planKind:'deep',category:'research'};
+    if(task?.planKind === 'deep' && (inferred.planKind === 'reading'||inferred.role==='Meeting')) return {...inferred,role:'Research',planKind:'deep',category:'research'};
     return {...inferred,role:task?.role||inferred.role,planKind:task?.planKind||inferred.planKind};
   }
 
@@ -409,11 +413,11 @@
     const existing=tasks.filter(task=>task && !task.archivedAt && task.status==='Next' && task.planDate===today);
     const planned=existing.filter(task=>(task.role||'Research')==='Research').reduce((sum,task)=>sum+positive(task.minutes),0);
     const commitment=researchCommitmentDetails({...options,today,tasks,logs});
-    let remaining=Math.max(0,budget-commitment.committedMinutes), smallCount=existing.filter(task=>(task.role||'Research')!=='Research').length;
+    let remaining=Math.max(0,budget-commitment.committedMinutes), smallCount=existing.filter(task=>task.role&&!['Research','Meeting'].includes(task.role)).length;
     const intervals=intervalsFor(options.busyEvents,today,start,end);
     for(const task of existing) {
       const time=minuteOfDay(task.startTime);
-      if(time!==null) intervals.push([time,time+positive(task.minutes)]);
+      if(time!==null && !(task.role==='Meeting'&&list(options.busyEvents).some(item=>item.collection==='tasks'&&item.recordId===task.id&&item.busy))) intervals.push([time,time+positive(task.minutes)]);
     }
     // Un-timed reservations still consume space, so recommendations do not assume
     // that those tasks can overlap a meeting or each other.
@@ -446,6 +450,8 @@
     const limit=clamp(Number.isFinite(options.limit)?Math.floor(options.limit):5,0,20);
     for(const {task} of candidates) {
       if(suggestions.length>=limit) break;
+      // Meeting times require agreement. Never choose a slot on behalf of attendees.
+      if(task.role==='Meeting'){skipped.push({taskId:task.id,reason:'Choose a meeting time.'});continue;}
       if(unplacedTaskIds.length) {skipped.push({taskId:task.id,reason:'Existing planned work has no available time slot.'});continue;}
       const type=typeFor(task), research=type.role==='Research';
       const estimate=positive(task.minutes)?{minutes:Number(task.minutes),source:'explicit'}:estimateDuration(task,{tasks,logs});

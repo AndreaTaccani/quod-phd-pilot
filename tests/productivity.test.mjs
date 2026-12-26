@@ -419,3 +419,28 @@ test('finished timed tasks no longer block a future suggestion slot',()=>{
   assert.equal(plan.suggestions[0].taskId,'new');
   assert.equal(plan.suggestions[0].startTime,'09:00');
 });
+
+test('meeting appointments parse separately from arranging one or preparing for it',()=>{
+  const parsed=P.parseTask('Meet with my advisor tomorrow at 14:30 for 45 minutes',context);
+  assert.deepEqual([parsed.role,parsed.planDate,parsed.startTime,parsed.minutes],['Meeting','2026-12-08','14:30',45]);
+  for(const name of ['Meeting with a collaborator','Team meeting','Supervisor meeting','Meeting']) {
+    const m=P.parseTask(name,context);
+    assert.equal(m.role,'Meeting');
+    assert.equal(m.minutes,30);
+  }
+  assert.equal(P.parseTask('Schedule a meeting',context).role,'Service');
+  assert.equal(P.parseTask('Prepare for a meeting',context).role,'Research');
+  assert.equal(P.parseTask('Read the meeting notes',context).role,'Research');
+});
+
+test('a meeting blocks its time once and does not consume research or admin limits',()=>{
+  const tasks=[task('m','Group meeting',{role:'Meeting',planKind:'small',planDate:today,startTime:'09:00',minutes:60}),
+    task('tba','Unscheduled check-in',{role:'Meeting',planKind:'small',minutes:30}),
+    task('a','Send agenda',{role:'Service',planKind:'small',minutes:10}),
+    task('r','Read paper',{minutes:60})];
+  const options={today,tasks,maintenanceLimit:1,budgetMinutes:60,startTime:'09:00',endTime:'11:10'};
+  const result=P.suggestDayPlan(options);
+  assert.deepEqual(result.suggestions.map(x=>[x.taskId,x.startTime]),[['a','10:00'],['r','10:10']]);
+  assert.equal(P.researchCommitment(options).committedMinutes,0);
+  assert.equal(result.addedMinutes,60);
+});

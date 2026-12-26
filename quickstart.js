@@ -24,18 +24,27 @@ function projectsHomeView() {
   return projectsView()+projectSuggestionsPanel();
 }
 
+function meetingFields(item={},quick=false) {
+  return '<fieldset class="meeting-fields" data-meeting-fields hidden disabled><legend>Meeting details</legend>'+
+    field('Attendees','attendees',item.attendees,{placeholder:'Names only, no invitations sent'})+
+    '<details class="details-options"'+(quick?'':' open')+'><summary>Agenda and notes</summary><div class="form-grid">'+
+    area('Questions','questions',item.questions,'What do we need to decide?',false,2)+
+    area('Materials and links','materials',item.materials,'Paper, slides or call link',false,2)+
+    area('Notes and next actions','notes',item.notes,'One follow-up per line',false,3)+'</div></details></fieldset>';
+}
 function quickTaskForm({compact=false,preset={}}={}) {
   const previewId='quick-preview-'+id();
-  const details=pair(select('When','quickWhen',[['auto','Use the text, otherwise today'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
+  const type=select('Work type','quickKind',[['auto','Automatic'],['deep','Research'],['reading','Reading'],['Meeting','Meeting'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']],'auto');
+  const details=pair(select('When','quickWhen',[['auto','Automatic'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
     field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
     '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
-    pair(select('Work type','quickKind',[['auto','Choose from the text'],['deep','Research'],['reading','Reading'],['Teaching','Teaching'],['Service','Admin'],['Personal','Personal']],'auto'),
-      select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto'))+
-    pair(field('Due date (optional)','quickDue','',{type:'date'}),
-      field('Planned start time (optional)','quickStart','',{type:'time'}));
+    pair(field('Planned start time (optional)','quickStart','',{type:'time'}),
+      field('Due date (optional)','quickDue','',{type:'date'}))+
+    meetingFields({},true)+
+    select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto');
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
     field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section for 30 min',describedBy:previewId})+
-    '<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div>'+
+    '<div class="quick-line">'+type+'<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div></div>'+
     '<p class="budget-notice" data-quick-budget role="status" hidden></p>'+
     '<details class="details-options quick-options"><summary>Adjust details</summary><div class="form-grid">'+details+'</div></details>'+
     '<p class="error-text" data-error role="alert" hidden></p><div class="quick-actions">'+
@@ -43,8 +52,8 @@ function quickTaskForm({compact=false,preset={}}={}) {
     '<button class="btn ghost" type="submit" value="later">Save for later</button></div></form>';
 }
 function quickTaskPanel(compact=false) {
-  const welcome=compact?'':'<h2>Start with one thing.</h2><p class="muted">Name a small step. Include a day or duration and check the plan below.</p>'+
-    '<button type="button" class="chip-button" data-action="try-task">Try an example</button>';
+  const welcome=compact?'':'<div class="quick-welcome"><h2>Start with one thing.</h2>'+
+    '<button type="button" class="chip-button" data-action="try-task">Try an example</button></div>';
   return '<section class="panel quick-entry'+(compact?' compact-entry':'')+'">'+welcome+quickTaskForm({compact})+'</section>';
 }
 function quickTaskDialog(preset={}) {
@@ -97,6 +106,9 @@ function quickTaskCandidate(target,data) {
   candidate.role=roles.includes(candidate.role)?candidate.role:'Research';
   candidate.planKind=candidate.role==='Research'?(candidate.planKind==='reading'?'reading':'deep'):'small';
   candidate.minutes=Number(candidate.minutes)||25;
+  if(candidate.role==='Meeting'){
+    for(const field of ['attendees','questions','materials','notes'])if(hasText(data[field]))candidate[field]=data[field];
+  }
   candidate.status='Next';
   candidate.quickPlanned=true;
   return candidate;
@@ -115,19 +127,49 @@ function quickTaskSummary(candidate) {
   const workDate=candidate.planDate===today()?'Today':displayDate(candidate.planDate);
   const schedule=candidate.planDate?workDate+(candidate.startTime?' at '+candidate.startTime:''):'Saved for later';
   return [schedule,
-    workDuration(candidate.minutes),candidate.planKind==='reading'?'Reading':candidate.role,
+    workDuration(candidate.minutes),candidate.planKind==='reading'?'Reading':candidate.role==='Service'?'Admin':candidate.role,
     find('projects',candidate.project)?.title,candidate.date?'Due '+displayDate(candidate.date):'',
     candidate.repeat&&candidate.repeat!=='None'?candidate.repeat:''].filter(Boolean).join(' · ');
+}
+function meetingConflict(candidate) {
+  if(candidate.role!=='Meeting'||!validDay(candidate.planDate)||!validTime(candidate.startTime))return '';
+  const day=candidate.planDate,start=QuodCalendar.stampForDay(day,candidate.startTime),end=start+candidate.minutes*60000;
+  const overlap=QuodCalendar.collectItems(state,{from:day,to:shift(day,2)}).find(item=>{
+    if(!item.busy||item.collection==='tasks'&&item.recordId===candidate.id)return false;
+    if(item.allDay)return item.endDate>day&&(item.startDate<=day||end>QuodCalendar.stampForDay(shift(day,1),'00:00'));
+    return item.start<end&&item.end>start;
+  });
+  return overlap?'Overlaps “'+overlap.title+'”. You can still save the meeting.':'';
+}
+function updateMeetingConflict(form) {
+  const notice=$('[data-meeting-conflict]',form);
+  if(!notice)return;
+  const edit=form.dataset.form==='record';
+  const id=edit?split(form.dataset.key)[1]:form.dataset.key;
+  const fields=form.elements;
+  const warning=meetingConflict({id,role:edit?fields.role.value:'Meeting',
+    planDate:(edit?fields.planDate:fields.date).value,startTime:fields.startTime.value,minutes:Number(fields.minutes.value)});
+  if(notice.textContent!==warning)notice.textContent=warning;
+  notice.hidden=!warning;
 }
 function updateQuickTaskPreview(target) {
   if(!target) return;
   target.elements.quickDate.disabled=target.elements.quickWhen.value!=='date';
   target.elements.quickStart.disabled=target.elements.quickWhen.value==='later';
   const data=readForm(target), candidate=quickTaskCandidate(target,data);
+  const meeting=candidate.role==='Meeting',extra=$('[data-meeting-fields]',target);
+  extra.hidden=extra.disabled=!meeting;
+  const toggle=$('.quick-options > summary',target);
+  const label=meeting?'Time, attendees and notes':'Adjust details';
+  if(toggle.textContent!==label)toggle.textContent=label;
+  const add=$('button[value="add"]',target);
+  const action=meeting?'Add meeting':'Add task';
+  if(add.textContent!==action)add.textContent=action;
+  target.elements.quickDate.required=data.quickWhen==='date';
   const preview=$('[data-quick-preview]',target);
   const summary=quickTaskSummary(candidate)+(!hasText(data.minutes)&&candidate.estimate?.source==='history'?' · '+candidate.estimate.reason:'')+(candidate.warnings?.length?' · '+candidate.warnings.join(' '):'');
   if(preview.textContent!==summary) preview.textContent=summary;
-  const notice=$('[data-quick-budget]',target), warning=quickBudgetMessage(candidate);
+  const notice=$('[data-quick-budget]',target), warning=meetingConflict(candidate)||quickBudgetMessage(candidate);
   if(notice.textContent!==warning) notice.textContent=warning;
   notice.hidden=!warning;
   const start=$('button[value="start"]',target);
@@ -150,10 +192,11 @@ function plannerEvents(date) {
   return QuodCalendar.collectItems(state,{from:date,to:shift(date,1)}).filter(item=>item.source==='import'||item.kind==='Meeting');
 }
 function todayCalendarPanel() {
-  const entries=QuodCalendar.collectItems(state,{from:today(),to:fromToday(1)}).filter(item=>item.source==='import'||item.kind==='Meeting');
+  const day=today(),shown=new Set(state.tasks.filter(t=>onBoard(t)&&t.role==='Meeting'&&t.planDate===day).map(t=>t.id));
+  const entries=plannerEvents(day).filter(item=>item.collection!=='tasks'||!shown.has(item.recordId));
   if(!entries.length) return '';
-  return panel('On your calendar',entries.slice(0,4).map(item=>listRow(item.title,txt(item.allDay?'All day':
-    Number.isFinite(item.start)?new Date(item.start).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):item.startTime||''))).join(''),
+  return panel('On your calendar',QuodCalendar.itemsOnDay(entries,today()).slice(0,4).map(item=>listRow(item.title,txt(calendarTime(item)),
+    item.source==='quod'?iconButton('Edit '+item.title,'edit','edit',frag(item.collection,item.recordId)):'')).join(''),
     {action:button('Open','page','calendar','ghost')});
 }
 function plannerBudget(date) {
@@ -261,6 +304,7 @@ async function quickstartSubmit(method,target,data) {
     if(preset.resumeLog){const log=find('logs',preset.resumeLog);if(log) log.returnTask=task.id;}
     if(modal.open) closeDialog();
     if(data.intent==='start') startPlanned(task.id);
+    else if(task.role==='Meeting')commit(task.planDate?'Meeting added to '+(task.planDate===today()?'today':displayDate(task.planDate))+'.':'Meeting saved in All tasks.');
     else commit(task.planDate?'Added to '+(task.planDate===today()?'today':displayDate(task.planDate))+'.':'Saved for later in All tasks.');
     return true;
   }

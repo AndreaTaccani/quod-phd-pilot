@@ -83,6 +83,26 @@ try{
     await p.reload();
     await p.waitForFunction(()=>typeof state!=='undefined'&&state.tasks.length===2);
     assert.match(await p.evaluate(()=>state.tasks.at(-1).title),/Offline draft/);
+    await p.locator('.topbar [data-action=quick-task]').click();
+    const modal=p.locator('#modal'),input=name=>modal.locator('[name="'+name+'"]');
+    await input('idea').fill('Meet with colleague today for 25 minutes');
+    await input('quickKind').selectOption({label:'Meeting'});
+    await input('quickStart').fill('11:30');
+    await input('attendees').fill('Alex');
+    await fits('meeting');
+    assert.ok(await modal.evaluate(d=>d.scrollWidth<=d.clientWidth+1),'meeting dialog overflows at '+width);
+    await shot('meeting');
+    await modal.getByRole('button',{name:'Add meeting',exact:true}).click();
+    await p.waitForFunction(()=>state.tasks.length===3);
+    await p.reload();
+    await p.waitForFunction(()=>typeof state!=='undefined'&&state.tasks.length===3);
+    const saved=await p.evaluate(()=>{
+      const m=state.tasks.find(t=>t.role==='Meeting');
+      const items=QuodCalendar.collectItems(state,{from:today(),to:fromToday(1)});
+      return [m.attendees,m.startTime,m.minutes,items.filter(e=>e.kind==='Meeting'&&e.recordId===m.id).length];
+    });
+    assert.deepEqual(saved,['Alex','11:30',25,1]);
+    await fits('today with a meeting');await shot('day');
     assert.equal(await p.evaluate(async()=>{for(const key of await caches.keys())for(const req of await(await caches.open(key)).keys())if(/\/auth\/|\/rest\/|\?code=/.test(req.url))return true;return false}),false);
     await p.goto(origin+'/privacy');await p.locator('#provider').waitFor();
     await context.setOffline(false);

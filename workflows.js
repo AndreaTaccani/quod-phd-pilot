@@ -85,9 +85,10 @@ function resetPlanDialog(key) {
       txt('Follow up with '+(t.waiting||'the person you’re waiting on')+'.','muted'),'Set follow-up','',t.id));
     return;
   }
-  dialog('Plan a next action',form('reset-plan',field('Concrete next action','title',t.title,{required:true,placeholder:'Variable X · distribution plot'})+
+  dialog(t.role==='Meeting'?'Reschedule meeting':'Plan a next action',form('reset-plan',field('Concrete next action','title',t.title,{required:true,placeholder:'Variable X · distribution plot'})+
     pair(field('Work date','date',t.planDate>=today()?t.planDate:today(),{type:'date',required:true}),field('Start time','startTime',t.startTime||'',{type:'time'}))+
-    pair(select('Block type','planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t)),field('Planned minutes','minutes',t.minutes||45,{type:'number',min:1,max:720,required:true}))+
+    (t.role==='Meeting'?'<p class="budget-notice" data-meeting-conflict role="status" hidden></p>':'')+
+    pair(select('Block type','planKind',researchBlock(t)?dayKinds:t.role==='Meeting'?[['small','Meeting']]:[dayKinds[1]],taskKind(t)),field('Planned minutes','minutes',t.minutes||45,{type:'number',min:1,max:720,required:true}))+
     (haveGoalPlan(t)?'<details class="details-options"><summary>Goal setup</summary>'+goalFields(t,{open:taskKind(t)==='deep'})+'</details>':goalFields(t,{open:taskKind(t)==='deep'}))+
     tick('primary','Make this the next step on that day',Boolean(t.primaryDay&&t.primaryDay===t.planDate))+
     (t.date?tick('moveDeadline','Also move the due date',false):'')+
@@ -133,7 +134,7 @@ function frictionDialog(key) {
     txt('It’s understandable if this feels hard to start. Pick a smaller step you could try for five minutes.','muted')+
     select('What feels difficult?','frictionType',frictions.map(([value,label])=>[value,label]),'vague')+
     field('Five-minute action','smallStep',hasText(t.response)?t.response:frictions[0][2],{required:true})+
-    select('Block type','planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t))+
+    select('Block type','planKind',researchBlock(t)?dayKinds:t.role==='Meeting'?[['small','Meeting']]:[dayKinds[1]],taskKind(t))+
     goalFields(t,{open:taskKind(t)==='deep'})+
     '<div class="inline wrap-inline">'+button('Reset the date','reset-plan',t.id,'ghost','calendar')+
     (researchBlock(t)?button('Log outcome','task-outcome',t.id,'ghost'):'')+'</div>',
@@ -173,13 +174,17 @@ function taskPlanningFields(item) {
     '<details class="details-options"><summary>Outcome and obstacles (optional)</summary>'+goalFields(item,{open:taskKind({...item,role:item.role||'Research'})==='deep'})+'</details>'+
     '<details class="details-options"><summary>Planning and timing</summary><div class="form-grid">'+
     pair(field('Planned work date','planDate',date,{type:'date'}),field('Planned start time','startTime',item.startTime,{type:'time'}))+
+    '<p class="budget-notice" data-meeting-conflict role="status" hidden></p>'+
+    meetingFields(item)+
     pair(field('Work tag','tag',item.tag,{placeholder:'Drafting or DataCleaning',maxLength:48}),field('Actual total minutes','actualMinutes',num(item.actualMinutes)||'',{type:'number',min:1,max:10080}))+
     '<div data-estimate-hint>'+estimateHint(item.tag,item.minutes??45,item)+'</div></div></details>';
 }
 function taskSupportMeta(t,detail,showTime=false) {
-  return ((showTime||t.planDate===today())&&t.startTime?badge(t.startTime,'neutral'):'')+
+  const datedMeeting=detail&&t.role==='Meeting'&&validDay(t.planDate);
+  return (datedMeeting?badge(displayDate(t.planDate,{month:'short',day:'numeric',year:'numeric'}),'neutral'):'')+
+    ((datedMeeting||showTime||t.planDate===today())&&t.startTime?badge(t.startTime,'neutral'):'')+
     (t.primaryDay===today()&&t.status==='Next'?badge('Next step'):'')+
-    (detail&&t.tag?badge('#'+t.tag.replace(/^#+/,''),'neutral'):'')+
+    (detail&&t.tag&&!(t.role==='Meeting'&&t.tag==='Meeting')?badge('#'+t.tag.replace(/^#+/,''),'neutral'):'')+
     (t.obstacle?badge('If–then plan','neutral'):'');
 }
 function obstacleLine(t) {
@@ -219,6 +224,7 @@ function chooseStartBlock(kind) {
 function startExisting(key,data) {
   const task=find('tasks',key), focus=state.focus;
   if(!openAction(task)) throw Error('Choose an available action.');
+  if(task.role==='Meeting'&&task.planDate&&task.planDate!==today())return resetPlanDialog(key);
   if(shieldOn()||state.support.incubation||researchLock&&!researchBlock(task)) return;
   if(state.support.park) return closeParkDialog();
   if(focus.status!=='idle'){
