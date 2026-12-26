@@ -1,0 +1,100 @@
+<section id="account-gate" class="account-gate" role="main" tabindex="-1" aria-labelledby="gate-heading">
+  <div class="account-card">
+    <a class="account-brand" href="./index.html">Quod</a>
+    <h1 id="gate-heading" tabindex="-1">Opening your workspace…</h1>
+    <p id="gate-message" role="status"></p>
+    <form id="email-form" hidden>
+      <button class="btn primary" type="button" id="google-login" hidden>Continue with Google</button>
+      <label class="field">Email address<input required type="email" name="email" autocomplete="email"></label>
+      <label class="field">Password<input type="password" name="password" autocomplete="current-password"></label>
+      <button id="email-submit" class="btn secondary" type="submit">Sign in with email</button>
+      <div class="login-links"><button class="btn ghost" type="button" id="toggle-signup">Create account</button>
+      <button class="btn ghost" id="email-link" type="submit" value="link">Send sign-in link</button>
+      <button class="btn ghost" id="forgot-password" type="submit" value="recover">Forgot password?</button></div>
+      <small>Open the email link in this browser or enter the code here. <a href="./privacy" target="_blank" rel="noopener">Privacy</a> · <a href="./privacy#provider">Impressum</a></small>
+    </form>
+    <form id="email-code" hidden>
+      <label class="field">Email code<input required name="token" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6,10}" maxlength="10"></label>
+      <button class="btn primary" type="submit">Verify email code</button>
+      <button class="btn ghost" type="button" id="cancel-code">Back to sign in</button>
+    </form>
+    <form id="verify-login" hidden>
+      <select aria-label="Authenticator" name="factor"></select>
+      <label class="field">Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+      <button class="btn primary" type="submit">Verify code</button>
+      <button class="btn ghost" type="button" id="cancel-login">Sign out</button>
+    </form>
+    <button type="button" class="btn ghost" id="continue-guest">Continue on this device</button>
+    <button type="button" class="btn secondary" id="retry-open" hidden>Try again</button>
+  </div>
+</section>
+<header class="account-bar" id="account-bar" hidden>
+  <span id="sync-status" role="status">Opening account</span>
+  <button class="btn ghost" id="review-guest" type="button" hidden>Review guest work</button>
+  <button class="btn secondary" id="account-menu" type="button">Account</button>
+</header>
+<dialog id="account-dialog" aria-labelledby="account-title">
+  <div class="account-body"><h2 id="account-title">Your account</h2>
+    <p id="account-email"></p><p id="account-detail" role="status"></p>
+    <div id="guest-account-actions" hidden>
+      <p>Your work is saved in this browser. Sign in to save it to an account and use it on your other devices.</p>
+      <button type="button" class="btn primary" id="guest-sign-in">Sign in or create an account</button>
+    </div>
+    <section id="guest-transfer" hidden aria-labelledby="guest-transfer-title">
+      <h3 id="guest-transfer-title">Bring over your work from this device</h3>
+      <p id="guest-summary"></p>
+      <p>These items will be added to this account. The separate device copy is kept until the cloud save succeeds.</p>
+      <button type="button" class="btn primary" id="import-guest">Add this work to my account</button>
+      <button type="button" class="btn secondary" id="export-guest">Download device copy</button>
+      <p id="guest-transfer-status" role="status"></p>
+    </section>
+    <div id="conflict-actions" hidden>
+      <p id="version-message"></p>
+      <button type="button" class="btn secondary" id="open-cloud">Download this copy and open cloud version</button>
+    </div>
+    <details id="account-password"><summary>Set or change password</summary><form id="set-password"><label class="field">New password<input type="password" name="password" autocomplete="new-password" minlength="8" required></label><button class="btn secondary">Save password</button><p id="password-status" role="status"></p></form></details>
+    <details id="two-factor" hidden><summary>Two-step sign-in</summary>
+      <p role="status" id="factor-status"></p>
+      <button type="button" class="btn secondary" id="manage-factor" disabled>Set up an authenticator</button>
+      <form id="setup-factor" hidden>
+        <img id="factor-qr" width="172" height="172" alt="Scan this code in your authenticator app">
+        <label class="field">Authenticator code<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+        <button class="btn primary" type="submit">Enable two-step sign-in</button>
+      </form>
+    </details>
+    <details id="cloud-history" hidden><summary>Version history</summary>
+      <p>Quod keeps 20 recent versions and a daily checkpoint for up to 14 days in your account database. Download your current workspace for an independent backup.</p>
+      <p id="history-message" role="status"></p>
+      <label class="field">Saved version<select id="cloud-version"></select></label>
+      <button type="button" class="btn secondary" id="review-version" disabled>Review version</button>
+    </details>
+    <details id="metrics" hidden><summary>Privacy and diagnostics</summary>
+      <label><input type="checkbox"> Share weekly usage and error counts</label>
+      <p>Optional on this device. Quod records which weeks your account opens the app and whether a sync or app error occurred. No workspace contents or error messages. Kept for up to 90 days. Switching off removes previous counts for your account. Other devices have their own settings.</p>
+      <p role="status"></p><a href="./privacy" target="_blank" rel="noopener">Privacy policy</a>
+    </details>
+    <details id="delete-account" hidden><summary>Request account deletion</summary>
+      <p>Download your current workspace first if you need a copy. Send the request from your account email. We verify ownership before deleting your account, cloud workspace, versions and diagnostics. Recovery copies expire within 30 days. Browser copies and your exports stay on your devices.</p>
+      <p><a href="mailto:privacy@usequod.com?subject=Quod%20account%20deletion&amp;body=Please%20delete%20my%20Quod%20account%20and%20cloud%20data.%20Please%20confirm%20ownership%20with%20me%20first.">Draft a request to privacy@usequod.com</a></p>
+      <p>This opens your email app. Nothing is sent or deleted here. <a href="./privacy#removal" target="_blank" rel="noopener">How removal works</a></p>
+    </details>
+    <details id="install-info"><summary>Install Quod &amp; work offline</summary>
+      <button class="btn secondary" type="button" id="install-app" hidden>Install Quod</button>
+      <p id="offline-state" role="status">Open Quod online to prepare offline access.</p>
+      <p><b>iPhone</b> · Open in Safari, tap Share → Add to Home Screen, enable Open as Web App if offered, then tap Add.</p>
+      <p><b>Android</b> · In Chrome, tap ⋮ → Add to Home screen → Install.</p>
+      <p>Launch from the new icon online first. Sign in if needed. A home screen app can use separate storage. Download guest work before switching. Reconnect with Quod open to sync account edits.</p>
+    </details>
+    <details><summary>Moving from an earlier pilot?</summary>
+    <p>If you used <a href="https://quod-phd-pilot.pages.dev/app" target="_blank" rel="noopener">Cloudflare Pages</a>, sign in with the same account. Guest work stays on its original site. Export guest work there before changing sites.</p>
+    <p>On the original device, open the <a href="https://andreataccani.github.io/quod-phd-pilot/app.html" target="_blank" rel="noopener">original pilot</a> and choose Settings &amp; export → JSON backup. Import that file here to review it before restoring.</p></details>
+    <small><a href="./privacy">Privacy</a> · <a href="./privacy#provider">Impressum</a></small>
+    <div class="account-buttons">
+      <button class="btn secondary" id="import-backup" type="button">Import pilot backup</button>
+      <button class="btn secondary" id="account-export" type="button">Download current workspace</button>
+      <button class="btn secondary" id="sync-now" type="button">Sync now</button>
+      <button class="btn ghost" id="sign-out" type="button">Sign out</button>
+      <button class="btn primary" id="account-close" type="button">Done</button>
+    </div>
+  </div>
+</dialog>

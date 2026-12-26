@@ -1,0 +1,30 @@
+.calendar-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.calendar-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:stretch}
+.calendar-day{border:1px solid var(--line,#dce3db);border-radius:16px;background:var(--paper,#fff);padding:14px;min-width:0}
+.calendar-day>header{position:relative;padding-right:30px;margin-bottom:18px}
+.calendar-day>header .icon-btn{position:absolute;right:-5px;top:0}
+.calendar-day h2{font-size:clamp(1.35rem,2vw,1.9rem);line-height:1.15;letter-spacing:-.03em}
+.calendar-day .eyebrow{font-size:.65rem;overflow-wrap:anywhere;letter-spacing:.07em;margin-bottom:8px}
+.calendar-today{border-color:var(--green,#315c47);box-shadow:inset 0 3px 0 var(--green,#315c47)}
+.calendar-event{position:relative;padding:12px 0 36px;border-top:1px solid var(--line,#dce3db);overflow-wrap:anywhere}
+.calendar-event h3{font-size:.9rem;line-height:1.4;margin:3px 0 6px}
+.calendar-event .icon-btn{position:absolute;right:0;bottom:2px}
+.calendar-event-time{font-size:.75rem;font-weight:650;font-variant-numeric:tabular-nums;color:var(--green,#315c47)}
+.calendar-imported{border-top-color:#b9c9dc}
+.calendar-imported .calendar-event-time{color:#46617d}
+.calendar-busy{font-size:.72rem;color:var(--muted,#637468);margin:-4px 0 15px}
+.calendar-import-status{margin:0 0 18px}
+.calendar-agenda{display:grid;gap:14px}
+.calendar-agenda .calendar-day{display:grid;grid-template-columns:160px 1fr;gap:8px 18px}
+.calendar-agenda .calendar-day>header{grid-row:1 / span 20;margin:6px 0}
+.calendar-agenda .calendar-event{grid-column:2;padding:12px 42px 12px 0}
+.calendar-agenda .calendar-event .icon-btn{top:12px;bottom:auto}
+.calendar-agenda .calendar-busy{grid-column:2;margin:5px 0}
+.calendar-preview{max-height:300px;overflow:auto;margin:18px 0}
+@media(max-width:1250px){.calendar-week{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){.calendar-week{grid-template-columns:repeat(2,minmax(0,1fr))}.calendar-agenda .calendar-day{display:block}.calendar-agenda .calendar-day>header{margin-bottom:20px}}
+@media(max-width:430px){.calendar-week{grid-template-columns:1fr}.calendar-day h2{font-size:1.8rem}.calendar-day .eyebrow{font-size:.75rem}}
+
+.calendar-day>header{padding-right:46px}
+.calendar-event{padding-bottom:50px}
+.calendar-agenda .calendar-event{padding-right:54px}

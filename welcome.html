@@ -3,68 +3,45 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#214638">
-<meta name="robots" content="noindex, nofollow">
-<meta name="description" content="A PhD workspace for planning research and reading around a daily time budget.">
-<title>Quod · Finish the work that matters</title>
+<meta name="theme-color" content="#122f26">
+<meta name="description" content="Plan your PhD around the time you have. Connect research milestones to daily work, track reading and prepare for conferences in Quod.">
+<title>Quod · A planner for doctoral research</title>
 <link rel="icon" href="./icon.png">
-<link rel="stylesheet" href="./welcome.css?v=15">
+<link rel="apple-touch-icon" href="./icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="stylesheet" href="./landing.css">
 </head>
 <body>
-<header class="top"><a class="brand" href="#top">Quod</a><nav class="site-actions" aria-label="Site navigation"><a href="./research.html">Research</a><a class="button secondary" href="./app.html">Open Quod</a></nav></header>
-<main id="top">
-  <section class="opening" aria-labelledby="main-title">
-    <div class="opening-copy">
-      <p class="eyebrow">A workspace for doctoral research</p>
-      <h1 id="main-title">Finish the work <br>that matters.</h1>
-      <p>Build a day you can finish. Give research and reading a time budget, and keep the rest in Horizon.</p>
-      <a class="button primary" href="./app.html?pilot=1">Join the one-week pilot</a>
-    </div>
-  </section>
-  <section class="example" aria-labelledby="example-title">
-    <div class="example-copy">
-      <h2 id="example-title">Give the day a finish line.</h2>
-      <p>Turn a chapter into an action you can complete. Define the outcome, name what could stall you, and choose a five-minute response before you start.</p>
-      <dl>
-        <div><dt>If work carries over</dt><dd>Make it smaller, defer it, or drop it from the Decide drawer.</dd></div>
-        <div><dt>If a task sits for three weeks</dt><dd>Make a 15-minute starter or compost it into the archive.</dd></div>
-      </dl>
-    </div>
-    <article class="example-card" aria-label="Example daily plan">
-      <h3>Today</h3>
-      <p class="eyebrow">Research · 45 min</p>
-      <p class="action">Draft the paragraph that states the chapter’s claim</p>
-      <p class="detail">Done when the claim and its assumptions fit in one paragraph.</p>
-      <p class="eyebrow">Reading · 30 min</p>
-      <p class="action">Summarize the paper’s main claim and note one question it leaves open</p>
-      <p class="eyebrow">Small maintenance</p>
-      <ul>
-        <li>Reply to the supervisor’s scheduling email</li>
-        <li>File the two references used in the draft</li>
-      </ul>
-      <p class="finish">A completed block or action appears in Finishes.</p>
-    </article>
-  </section>
-  <section class="evidence-preview" aria-labelledby="evidence-title">
-    <div>
-      <h2 id="evidence-title">Research behind Quod</h2>
-      <p>See the studies that informed goal planning, focus, recall, and recovery. Each topic shows how it shaped a Quod feature.</p>
-    </div>
-    <a class="button secondary" href="./research.html">Explore the studies</a>
-  </section>
-  <section class="pilot-section" aria-labelledby="pilot-title">
-    <div>
-      <h2 id="pilot-title">Try it on one chapter this week.</h2>
-      <p>Pick something tangible you want ready by the end of the week, such as an outline or a draft section. Choose your own start date and use Today for your next research action.</p>
-      <p>After a week, tell us what helped you finish and what got in the way.</p>
-      <div class="pilot-links"><a class="button secondary" href="./feedback.html">Give pilot feedback</a></div>
-    </div>
-    <div class="pilot-data">
-      <h3>Your workspace stays with you.</h3>
-      <p>Quod saves your plan, notes, and research log in your browser. In <strong>Settings &amp; export</strong>, download a <strong>JSON backup</strong> to restore your workspace in another browser, or export <strong>Markdown</strong> for a readable copy.</p>
-    </div>
-  </section>
+<header><nav class="wrap" aria-label="Main"><a class="brand" href="./">Quod</a><a class="tour" href="#week">How it works</a><a href="./app.html?signin=1">Sign in</a><a class="open" href="./app.html">Open Quod <span aria-hidden="true">→</span></a></nav></header>
+<main>
+<section class="hero"><div class="wrap">
+<p class="label">A planner for doctoral research</p>
+<h1>Make room for<br>your <em>research.</em></h1>
+<p class="lead">Turn a thesis milestone into a week that fits around teaching, meetings and the days your research stalls.</p>
+<a class="primary" href="./app.html">Plan my day <span aria-hidden="true">→</span></a>
+<p class="note">Start in your browser. No account needed.</p>
+</div></section>
+<section class="week wrap" id="week" aria-labelledby="week-title">
+<div class="copy"><p class="label">From thesis to Tuesday</p>
+<h2 id="week-title">What fits in the next hour?</h2>
+<p>Choose one step towards your weekly goal. Write it in your own words, add a duration and check it against the time you have left.</p>
+<p>When a proof stalls, record where you got stuck. You can pick it up again, try a smaller step or set it aside.</p>
+<a class="under" href="./research.html">Research behind Quod <span aria-hidden="true">→</span></a></div>
+<article class="plan" aria-label="Example research day"><div class="row"><h3>Tuesday</h3><span class="label">Example plan</span></div>
+<p class="goal">This week · Draft the proof of Lemma 3</p>
+<div class="meter" aria-hidden="true"></div>
+<div class="row task"><div><small>Research</small>Check the base case</div><time datetime="PT45M">45 min</time></div>
+<div class="row task"><div><small>Meeting prep</small>Write one question for my advisor</div><time datetime="PT15M">15 min</time></div>
+<details><summary>What if the proof stalls?</summary><p>Keep the failed example in your notes. Tomorrow, check whether the statement holds with a stronger assumption.</p></details>
+</article></section>
+<section class="more"><div class="wrap"><h2>Keep the rest of your PhD in view.</h2><div class="columns">
+<div><h3>Reading</h3><p>Keep papers with your notes and the next question you want to answer.</p></div>
+<div><h3>Conferences</h3><p>Track registration, funding deadlines and travel costs alongside your research calendar.</p></div>
+<div><h3>Progress</h3><p>Look back at completed work and bring open questions to your next meeting.</p></div></div></div></section>
+<section class="access wrap"><h2>Start on one device.</h2>
+<p>Guest work stays in this browser. Sign in to sync devices, or download a copy from your account menu. Open Quod online once before working offline.</p>
+<a class="primary" href="./app.html">Open Quod <span aria-hidden="true">→</span></a>
+</section>
 </main>
-<footer><span>Quod</span><span>Available offline · Workspace data stays in your browser</span></footer>
-</body>
-</html>
+<footer class="wrap"><a class="brand" href="./">Quod</a><a href="./feedback.html">Feedback</a><a href="mailto:support@usequod.com">Support</a><a href="./privacy">Privacy</a><a href="./privacy#provider">Impressum</a></footer>
+</body></html>
