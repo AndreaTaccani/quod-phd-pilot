@@ -1,3 +1,4 @@
+import {installMetrics} from './metrics.js';
 import {verifyLogin,installFactors} from './factors.js';
 import {authGuard} from './auth.js';
 import {openDevice,readDevice} from './device.js';
@@ -15,6 +16,7 @@ const query=new URLSearchParams(location.search);
 const demo=query.get('demo')==='1';
 const guestKey='quod.guest.v1';
 const authIntent=query.has('code')||query.get('signin')==='1'||query.has('error')||/access_token=|error=|type=recovery/.test(location.hash);
+let noteFailure;
 let owner, sync, timer, signingOut=false, guest=false, workspaceLoaded=false;
 let guestSnapshot=null, guestTransferPending=null;
 
@@ -33,6 +35,7 @@ function showGate(title,message,showForm=false,retry=false){
 }
 function status(message){
   if(window.quodDeviceSaved?.()===false) message='Changes need a backup. Download your workspace from Account.';
+  if(/Cloud save unavailable|Device save failed|Changes need a backup/.test(message))noteFailure?.();
   el('sync-status').textContent=message;
   el('account-detail').textContent=message;
   el('conflict-actions').hidden=!sync?.conflict;
@@ -316,6 +319,7 @@ async function enter(session){
   await navigator.locks.request(key,{ifAvailable:true},async lock=>{
     if(!lock){showGate('Quod is open in another tab','Continue there, or close that tab and try again.',false,true);return;}
     const device=await openDevice(key);
+    noteFailure=installMetrics(client,owner,el('metrics'));
     sync=new WorkspaceSync(device,key,workspaceAPI(client,owner,()=>window.quodDeviceSaved?.()),status);
     await sync.sync(true);
     window.quodAccount={key,device,mountStatus,onSave:schedule,onSaveFailure:()=>status('Changes need a backup. Download your workspace from Account.')};

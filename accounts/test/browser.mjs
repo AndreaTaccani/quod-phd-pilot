@@ -11,7 +11,7 @@ const owner=randomUUID(), other=randomUUID();
 const identities=new Map(), codes=new Map(), rows=new Map();
 const users=new Map([['first@example.test',{id:owner,password:'test-password',confirmed:true}],['second@example.test',{id:other,password:'test-password',confirmed:true}]]);
 const requests={signup:0,password:0,otp:0,reads:0,heads:0,patches:0,deltas:0};
-const history=new Map();
+const history=new Map(),reports=[];
 const authUser=(email,record)=>({id:record.id,email,factors:record.factors||[],app_metadata:{},user_metadata:{},aud:'authenticated',created_at:new Date().toISOString(),email_confirmed_at:record.confirmed?new Date().toISOString():undefined});
 function sessionFor(email,record,aal='aal1'){
   const user=authUser(email,record);
@@ -79,6 +79,7 @@ const server=createServer(async(req,res)=>{
         return json(sessionFor(user.email,record,'aal2'));
       }
       if(url.pathname==='/auth/v1/logout') return json({});
+      if(url.pathname==='/rest/v1/rpc/quod_signal'){reports.push(body);return json(null)}
       const row=rows.get(user.id);
       if(url.pathname==='/rest/v1/quod_workspace_versions'){
         const versions=history.get(user.id)||[];
@@ -144,6 +145,19 @@ try{
   await login(p,'first@example.test');
   const backup=await p.evaluate(()=>{const s=blank();s.projects.push({id:'paper',title:'Private paper'});s.milestones.push({id:'cloud-milestone',title:'Account milestone',project:'paper',status:'Planned'});return JSON.stringify(s);});
   await p.locator('#account-menu').click();
+  assert.deepEqual(reports,[]);
+  await p.locator('#metrics summary').click();
+  const consent=p.locator('#metrics input');
+  assert.equal(await consent.isChecked(),false);
+  const report=async action=>{
+    const awaited=p.waitForResponse(r=>r.url().endsWith('/rpc/quod_signal'));
+    await action();await awaited;
+  };
+  await report(()=>consent.check());
+  await report(()=>p.evaluate(()=>window.dispatchEvent(new ErrorEvent('error',{message:'never send private text'}))));
+  await report(()=>consent.uncheck());
+  assert.deepEqual(reports,[{signal:'open'},{signal:'runtime'},{signal:'forget'}]);
+  await p.locator('#metrics summary').click();
   await p.locator('#import-backup').click();
   await p.locator('#modal input[type=file]').setInputFiles({name:'pilot.json',mimeType:'application/json',buffer:Buffer.from(backup)});
   await p.locator('#modal button[type=submit]').click();

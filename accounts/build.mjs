@@ -25,7 +25,7 @@ files.set('app.html',app.replace(/<script src="[^"]+" defer><\/script>/g,'')
   .replace('</head>','<link rel="stylesheet" href="./account.css"><meta name="referrer" content="no-referrer"></head>')
   .replace('<div id="workspace"></div>',templates+'<div id="workspace"></div>')
   .replace('</body>','<script src="./vendor/supabase.js"></script><script src="./account-config.js"></script><script type="module" src="./account.js"></script></body>'));
-for(const name of ['account.js','account.css','sync.js','auth.js','remote.js','history.js','device.js','changes.js','factors.js']) files.set(name,await read('accounts/'+name));
+for(const name of ['account.js','account.css','sync.js','auth.js','remote.js','history.js','device.js','changes.js','factors.js','metrics.js']) files.set(name,await read('accounts/'+name));
 for(const name of await fs.readdir(path.join(root,'node_modules/@supabase/supabase-js/dist/umd'))) {
   if(name.endsWith('.js')) files.set('vendor/'+name,await fs.readFile(path.join(root,'node_modules/@supabase/supabase-js/dist/umd',name)));
 }
@@ -89,6 +89,10 @@ files.set('_headers',`/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 `);
+// Keep static routes out of the Worker quota. Never cache probes or backup traffic.
+files.set('_routes.json',JSON.stringify({version:1,include:['/api/quod-snapshot'],exclude:[]}));
+files.set('health.json',JSON.stringify({app:'quod-phd-pilot',release,commit:process.env.CF_PAGES_COMMIT_SHA||'local'}));
+files.set('_redirects','https://app.usequod.com/ https://usequod.com/app 302\nhttps://app.usequod.com/* https://usequod.com/:splat 302\nhttps://www.usequod.com/* https://usequod.com/:splat 302\n');
 for(const [name,data] of files){
   const target=path.join(out,name);
   await fs.mkdir(path.dirname(target),{recursive:true});
