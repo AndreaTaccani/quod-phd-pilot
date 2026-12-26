@@ -239,3 +239,37 @@ dialog{scroll-padding-top:95px;scroll-padding-bottom:16px}
 .ac-due{margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ac-note{font-size:.85rem;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
 @media(max-width:850px){.ac-list thead{display:none}.ac-list tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:13px 0;border-top:1px solid var(--line)}.ac-list td,.ac-list td:first-child{border:0;width:auto;padding:0}.ac-list td:first-child{grid-column:1/-1}.ac-list td:not(:first-child):before{content:attr(data-label);display:block;font-size:.72rem;color:var(--muted)}}
+
+.ac-tools{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.ac-tools input{flex:1;min-width:0;max-width:28rem;min-height:44px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:9px 12px;color:inherit;font:inherit}
+.ac-controls[hidden]{display:none}
+.ac-controls select{min-width:0;min-height:44px}
+.ac-list .ac-dismiss{font-size:.82rem;color:var(--muted);font-weight:500;padding:4px 0;justify-content:flex-start}
+.ac-list .ac-dismiss:hover{color:var(--green);text-decoration:underline}
+.toast .ac-undo,.toast .ac-undo:hover{margin-left:12px;color:#fff;text-decoration:underline;background:transparent}
+.toast:has(.ac-undo){padding:4px 12px 4px 16px}
+@media(max-width:600px){
+ .ac-controls select{flex:1 1 43%}
+ .ac-tools{gap:4px}
+ .ac-tools .btn{padding-inline:9px}
+ .ac-tools input{font-size:16px}
+}
+.ac-list .task-title,.ac-funding .task-title{text-align:left;justify-content:flex-start}
+.ac-funding .panel-head{align-items:center;margin-bottom:4px}
+.ac-funding .panel-head>div p:empty{display:none}
+.ac-linked{padding-top:12px;border-top:1px solid var(--line)}
+.ac-offer{display:grid;grid-template-columns:minmax(0,1fr) minmax(9rem,25%) auto;gap:12px;align-items:center;border-top:1px solid var(--line);padding:14px 0}
+.ac-offer:last-child{padding-bottom:0}
+.ac-offer .task-title{line-height:1.35;margin-bottom:3px}
+.ac-offer .meta{display:inline-block;margin-top:5px}
+.ac-offer .ac-dismiss{font-weight:500;color:var(--muted)}
+.ac-offer .ac-dismiss:hover{color:var(--green);text-decoration:underline}
+.ac-progress{display:grid;justify-items:start;gap:3px}
+.ac-funding .row-actions{flex-wrap:wrap}
+.ac-tools input{max-width:none}
+@media(max-width:940px){
+ .ac-offer{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .ac-offer>div:first-child{grid-column:1/-1}
+ .ac-progress{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
+ .ac-offer .ac-dismiss{padding:5px}
+}

@@ -1,3 +1,4 @@
+import {checkFunding} from './funding.browser.mjs';
 import {checkProgramme} from './programma.browser.mjs';
 import {chromium} from 'playwright-core';
 import {createServer} from 'node:http';
@@ -24,6 +25,7 @@ try {
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
   await checkTimerSound(browser,origin);
   await checkProgramme(browser,origin);
+  await checkFunding(browser,origin);
   const context=await browser.newContext({timezoneId:'Europe/Paris',viewport:{width:1440,height:1040},serviceWorkers:'block'});
   const page=await context.newPage();
   page.setDefaultTimeout(10000);
