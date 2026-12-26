@@ -1,3 +1,4 @@
+import {checkResearchWeek} from './research-week.browser.mjs';
 import {checkFunding} from './funding.browser.mjs';
 import {checkProgramme} from './programma.browser.mjs';
 import {chromium} from 'playwright-core';
@@ -26,6 +27,7 @@ try {
   await checkTimerSound(browser,origin);
   await checkProgramme(browser,origin);
   await checkFunding(browser,origin);
+  await checkResearchWeek(browser,origin);
   const context=await browser.newContext({timezoneId:'Europe/Paris',viewport:{width:1440,height:1040},serviceWorkers:'block'});
   const page=await context.newPage();
   page.setDefaultTimeout(10000);
@@ -35,7 +37,7 @@ try {
   await page.goto(origin+'/app.html');
   const quick=page.locator('#workspace [data-form="quick-task"]');
   await quick.waitFor();
-  assert.deepEqual(await page.locator('nav[aria-label="Main navigation"] button').allTextContents(),['Today','Projects','Library','Calendar','Progress']);
+  assert.deepEqual(await page.locator('nav[aria-label="Main navigation"] button').allTextContents(),['Today','Research','Plan','Review']);
   assert.equal(await page.locator('dialog[open]').count(),0,'No setup modal on first visit.');
   assert.equal(await quick.locator('input:visible').count(),1,'Only a task title is initially visible.');
   await quick.getByLabel('What will you work on?').fill('Check the first unresolved step');
@@ -192,7 +194,7 @@ try {
   await page.evaluate(()=>{pristineTimer('focus');state.support.park=null;commit();});
 
   // Calendar import preview, repeatable import and portable export.
-  await page.locator('nav[aria-label="Main navigation"]').getByRole('button',{name:'Calendar',exact:true}).click();
+  await page.locator('nav[aria-label="Main navigation"]').getByRole('button',{name:'Plan',exact:true}).click();
   const calendar='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:weekly-teaching\r\nDTSTART;TZID=Europe/Paris:20261208T090000\r\nDTEND;TZID=Europe/Paris:20261208T103000\r\nRRULE:FREQ=WEEKLY;COUNT=3\r\nSUMMARY:Algebra tutorial\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n';
   async function importCalendar(){
     await page.getByRole('button',{name:'Import calendar',exact:true}).click();
@@ -313,7 +315,7 @@ try {
   await page.getByRole('button',{name:'Repeat this task',exact:true}).click();
   await modal.getByRole('button',{name:'Add repeating task',exact:true}).click();
   assert.equal(await page.evaluate(()=>state.tasks.filter(task=>task.title==='Prepare tutorial'&&task.status==='Next'&&task.repeat==='Weekly').length),1);
-  await page.locator('nav[aria-label="Main navigation"]').getByRole('button',{name:'Projects',exact:true}).click();
+  await page.locator('nav[aria-label="Main navigation"]').getByRole('button',{name:'Research',exact:true}).click();
   await page.getByRole('button',{name:'Link task',exact:true}).first().click();
   assert.equal(await page.evaluate(()=>state.tasks.find(task=>task.id==='old').project),'heat');
   await page.getByRole('button',{name:'Add task',exact:true}).first().click();
@@ -330,7 +332,7 @@ try {
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Today fits a phone width.');
   await page.screenshot({path:resolve(artifacts,'today-mobile.png'),fullPage:true});
   await page.getByRole('button',{name:'Toggle menu',exact:true}).click();
-  await page.locator('nav[aria-label="Main navigation"]').getByRole('button',{name:'Calendar',exact:true}).click();
+  await page.locator('nav[aria-label="Main navigation"]').getByRole('button',{name:'Plan',exact:true}).click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Calendar fits a phone width.');
   await page.screenshot({path:resolve(artifacts,'calendar-mobile.png'),fullPage:true});
   await page.reload();

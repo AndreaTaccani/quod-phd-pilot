@@ -4,8 +4,8 @@
 let pendingDayPlan=null;
 
 function primarySection(page) {
-  if(['projects','tasks','roadmap','pipeline'].includes(page)) return 'projects';
-  if(['calendar','advisor'].includes(page)) return 'calendar';
+  if(['projects','roadmap','pipeline'].includes(page)) return 'projects';
+  if(['calendar','tasks','advisor'].includes(page)) return 'calendar';
   if(['log','wellbeing'].includes(page)) return 'log';
   if(page==='reading') return 'reading';
   if(['today','focus','room'].includes(page)) return 'today';
@@ -13,8 +13,8 @@ function primarySection(page) {
 }
 function contextNavigation() {
   const group=primarySection(active);
-  const links=group==='projects'?[['projects','Projects'],['tasks','All tasks'],['roadmap','Milestones'],['pipeline','Publications & funding']]:
-    group==='calendar'?[['calendar','Calendar'],['advisor','Meeting notes']]:
+  const links=group==='projects'?[['projects','Projects'],['roadmap','Milestones']]:
+    group==='calendar'?[['calendar','Calendar'],['tasks','All tasks'],['advisor','Meeting notes']]:
     group==='log'?[['log','Progress'],['wellbeing','Wellbeing']]:[];
   if(!links.length) return '';
   return '<nav class="context-nav" aria-label="'+e(group==='projects'?'Project tools':group==='calendar'?'Calendar tools':'Progress tools')+'">'+

@@ -135,9 +135,12 @@ function frictionDialog(key) {
     field('Five-minute action','smallStep',hasText(t.response)?t.response:frictions[0][2],{required:true})+
     select('Block type','planKind',researchBlock(t)?dayKinds:[dayKinds[1]],taskKind(t))+
     goalFields(t,{open:taskKind(t)==='deep'})+
-    '<div class="inline wrap-inline">'+button('Reset the date','reset-plan',t.id,'ghost','calendar')+'</div>',
+    '<div class="inline wrap-inline">'+button('Reset the date','reset-plan',t.id,'ghost','calendar')+
+    (researchBlock(t)?button('Log outcome','task-outcome',t.id,'ghost'):'')+'</div>',
     'Save five-minute action','',t.id));
-  syncTaskGoal($('form',modal));
+  const editor=$('form',modal);
+  syncTaskGoal(editor);
+  editor.addEventListener('input',()=>{editor._outcomeDraftChanged=true;});
 }
 const tagKey=value=>String(value||'').normalize('NFKC').trim().replace(/^#+/,'').toLowerCase();
 function effortFor(taskId) {
@@ -964,3 +967,154 @@ function weekView(){
     (pilot&&pilot.start!==start?button('Pilot week','pilot-week','','ghost','map'):'')+'</div>'+
     (intro?'<div class="week-intro">'+intro+'</div>':'')+'<div class="week-grid">'+days+'</div>';
 }
+
+// A finding records what changed in the research, independently of task completion.
+const outcomeKinds=['Established','Partial progress','Obstruction','Negative result','Understanding gained','Direction abandoned'];
+function openObstructions(projectId=''){
+  return state.logs.filter(x=>x.researchOutcome==='Obstruction'&&!x.outcomeResolved&&(!projectId||x.project===projectId)).sort(recentOrder);
+}
+function outcomeDigest(week){
+  return week.filter(x=>x.researchOutcome&&!x.private).map(x=>'- '+x.researchOutcome+(x.outcomeResolved?' (resolved)':'')+' · '+x.title);
+}
+function outcomePanel(){
+  const blocked=openObstructions();
+  const total=state.logs.filter(r=>r.researchOutcome&&thisWeek(r.date)).length;
+  const summary=total+' outcome'+(total===1?'':'s')+' this week · '+blocked.length+' open obstruction'+(blocked.length===1?'':'s');
+  const row=r=>listRow(r.title,txt([find('projects',r.project)?.title||r.outcomeProjectTitle,r.outcomeNext].filter(Boolean).join(' · ')),
+    button('Resolve','resolve-outcome',r.id,'secondary'));
+  return panel('Research outcomes',txt(summary,'muted')+blocked.slice(0,3).map(row).join('')+
+    (blocked.length>3?'<details class="details-options"><summary>Show '+(blocked.length-3)+' more</summary>'+blocked.slice(3).map(row).join('')+'</details>':''),
+    {action:button('Log outcome','new-outcome','','primary','plus')});
+}
+function projectOutcomeLine(project){
+  const entries=state.logs.filter(r=>r.researchOutcome&&r.project===project.id).sort(recentOrder);
+  const count=openObstructions(project.id).length;
+  return '<div class="inline wrap-inline compact">'+button('Log outcome','project-outcome',project.id,'ghost','journal')+
+    (entries.length?'<details class="details-options grow"><summary>'+entries.length+' outcome'+(entries.length===1?'':'s')+
+      (count?' · '+count+' open obstruction'+(count===1?'':'s'):'')+'</summary>'+
+      entries.map(r=>listRow(r.title,txt([displayDate(r.date),r.researchOutcome,r.outcomeResolved?'Resolved':'',r.outcomeNext].filter(Boolean).join(' · ')),
+        (r.researchOutcome==='Obstruction'&&!r.outcomeResolved?button('Resolve','resolve-outcome',r.id,'ghost'):'')+edit('logs',r))).join('')+'</details>':'')+'</div>';
+}
+function outcomeLogDetail(item){
+  if(!item.researchOutcome)return '';
+  const project=find('projects',item.project),task=find('tasks',item.task),next=find('tasks',item.outcomeTask);
+  const blocked=item.researchOutcome==='Obstruction';
+  const actions=blocked?(item.outcomeResolved?button('Reopen','reopen-outcome',item.id,'ghost'):button('Resolve','resolve-outcome',item.id,'secondary')):'';
+  const trail=arr(item.obstructionHistory);
+  return txt([project?.title||item.outcomeProjectTitle,task?.title||item.outcomeTaskTitle].filter(Boolean).join(' · '))+
+    txt(item.researchQuestion,'meta format')+
+    (item.outcomeNext?txt('Next step · '+item.outcomeNext,'format small'):'')+
+    (item.outcomeResolved?txt('Resolved '+displayDate(item.outcomeResolved)+' · '+(item.resolution||'No note'),'meta format'):'')+
+    '<div class="inline wrap-inline">'+actions+
+      (next?button(next.status==='Done'?'View completed task':'View follow-up task','edit',frag('tasks',next.id),'ghost'):'')+
+    '</div>'+
+    (trail.length>1?'<details class="details-options"><summary>Obstruction history</summary>'+
+      trail.map(r=>txt([r.action,displayDate(r.date,{month:'short',day:'numeric',year:'numeric'}),r.note].filter(Boolean).join(' · '),'meta format')).join('')+'</details>':'');
+}
+function outcomeEditor(key='',projectId='',taskId=''){
+  const item=key?find('logs',key):{};
+  if(key&&!item?.researchOutcome)return;
+  const task=find('tasks',item.task||taskId);
+  const project=item.project||projectId||(task&&taskProject(task)?.id)||'';
+  const question=key?item.researchQuestion||'':find('projects',project)?.researchQuestion||'';
+  const projects=refs('projects');
+  const tasks=[['','None'],...state.tasks.filter(t=>!t.archivedAt||t===task).map(t=>[t.id,t.title])];
+  if(project&&!find('projects',project))projects.push([project,item.outcomeProjectTitle||'Previous project']);
+  if(item.task&&!task)tasks.push([item.task,item.outcomeTaskTitle||'Previous task']);
+  const next=find('tasks',item.outcomeTask);
+  const more=area('Research question','researchQuestion',question,'What did you investigate?',false,2)+
+    (tasks.length>1?select('Related task','task',tasks,item.task||taskId):'')+
+    area('Notes','details',item.details,'Evidence, assumptions or why this approach failed',false,3);
+  const body=field('What did you find?','title',item.title,{required:true,maxLength:300,placeholder:'One sentence about the result or difficulty'})+
+    pair(select('Outcome','researchOutcome',outcomeKinds,item.researchOutcome||'Partial progress'),field('Date','date',item.date||today(),{required:true,type:'date',max:today()}))+
+    (projects.length>1?select('Project','project',projects,project):'')+
+    '<details class="details-options"'+(taskId||item.details?' open':'')+'><summary>Question, task and notes</summary><div class="form-grid">'+more+'</div></details>'+
+    field('Next step (optional)','outcomeNext',item.outcomeNext,{placeholder:'Test a smaller case or ask your advisor'})+
+    (next?txt('Linked task · '+next.title+'. Edit the task separately to change its plan.'):tick('makeTask','Add the next step as an unscheduled research task',false))+
+    tick('shareTitle','Include this title in my weekly digest',!!key&&!item.private);
+  dialog(key?'Edit research outcome':'Log research outcome',form('research-outcome',body,'Save outcome',
+    key?button('Delete','delete',frag('logs',key),'ghost danger'):'',key));
+  const editor=$('form[data-form="research-outcome"]',modal);
+  let suggested=question;
+  editor.addEventListener('change',ev=>{
+    const f=editor.elements;
+    if(ev.target.name==='task'&&f.project&&!f.project.value){
+      const linked=find('tasks',f.task.value);
+      if(linked)f.project.value=taskProject(linked)?.id||'';
+    }
+    if(!['task','project'].includes(ev.target.name)||!f.project||key)return;
+    const input=f.researchQuestion;
+    if(input.value&&input.value!==suggested)return;
+    suggested=find('projects',f.project.value)?.researchQuestion||'';
+    input.value=suggested;
+  });
+}
+function changeObstruction(log,resolve,note=''){
+  if(log?.researchOutcome!=='Obstruction'||!!log.outcomeResolved===resolve)return;
+  log.obstructionHistory=[...arr(log.obstructionHistory),{action:resolve?'Resolved':'Reopened',date:today(),note}];
+  log.outcomeResolved=resolve?today():'';
+  log.resolution=note;
+  log.updated=Date.now();
+}
+function saveOutcome(target){
+  if(target.dataset.saved)return;
+  const data=readForm(target),key=target.dataset.key,previous=key&&find('logs',key);
+  if(key&&!previous?.researchOutcome)throw Error('This outcome is no longer available.');
+  if(data.markResolved){
+    if(previous.researchOutcome!=='Obstruction'||previous.outcomeResolved)throw Error('This obstruction is no longer open.');
+    changeObstruction(previous,true,data.resolution);
+    target.dataset.saved='yes';
+    closeDialog();commit('Obstruction resolved.');return;
+  }
+  if(!hasText(data.title)||!outcomeKinds.includes(data.researchOutcome))throw Error('Enter a finding and choose an outcome.');
+  if(!validDay(data.date)||data.date>today())throw Error('Choose today or an earlier date.');
+  const task=find('tasks',data.task),owner=task&&taskProject(task);
+  const projectId=data.project||owner?.id||'',project=find('projects',projectId);
+  if(owner&&owner.id!==projectId&&!(previous?.task===task.id&&previous?.project===projectId)){
+    $('details',target).open=true;
+    throw Error('The task belongs to another project. Change the project or clear the related task.');
+  }
+  const now=Date.now(),kind=data.researchOutcome==='Negative result'?'Negative result':'Learning';
+  const entry={...previous,id:key||id(),title:data.title,kind,researchOutcome:data.researchOutcome,date:data.date,
+    project:projectId,outcomeProjectTitle:project?.title||(projectId&&previous?.outcomeProjectTitle)||'',
+    task:data.task||'',outcomeTaskTitle:task?.title||(data.task&&previous?.outcomeTaskTitle)||'',
+    researchQuestion:data.researchQuestion,details:data.details,outcomeNext:data.outcomeNext,
+    private:!data.shareTitle,created:previous?.created||now,updated:now};
+  if(previous?.researchOutcome==='Obstruction'&&entry.researchOutcome!=='Obstruction'){
+    entry.obstructionHistory=[...arr(entry.obstructionHistory),{action:'Reclassified',date:today(),note:previous.title}];
+    entry.outcomeResolved='';entry.resolution='';
+  }
+  let added=false;
+  if(data.makeTask&&!find('tasks',entry.outcomeTask)){
+    requireActionText(data.outcomeNext);
+    const followup={id:id(),title:data.outcomeNext,project:project?.id||'',role:'Research',status:'Next',planDate:'',planKind:'deep',
+      minutes:30,lastTouched:today(),created:now,updated:now,sourceOutcome:entry.id};
+    state.tasks.push(followup);
+    entry.outcomeTask=followup.id;
+    added=true;
+  }
+  if(previous)Object.assign(previous,entry);
+  else state.logs.push(entry);
+  target.dataset.saved='yes';
+  closeDialog();commit(added?'Outcome saved. Next step added to All tasks.':'Outcome saved.');
+}
+const outcomeActions={
+  'new-outcome':()=>outcomeEditor(),
+  'project-outcome':key=>outcomeEditor('',key),
+  'task-outcome':(key,trigger)=>{
+    if(trigger?.form?._outcomeDraftChanged)return formError(trigger.form,'Save or cancel your changes before recording an outcome.');
+    outcomeEditor('','',key);
+  },
+  'resolve-outcome':key=>{
+    const item=find('logs',key);
+    if(item?.researchOutcome!=='Obstruction'||item.outcomeResolved)return;
+    dialog('Resolve obstruction',form('research-outcome',txt(item.title,'plan-question')+
+      '<input type="hidden" name="markResolved" value="yes">'+area('What changed? (optional)','resolution','','Describe what allowed you to move forward.',false,3),
+      'Mark resolved','',key));
+  },
+  'reopen-outcome':key=>{
+    const item=find('logs',key);
+    if(item?.researchOutcome!=='Obstruction'||!item.outcomeResolved)return;
+    changeObstruction(item,false);commit('Obstruction reopened.');
+  }
+};

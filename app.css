@@ -273,3 +273,30 @@ dialog{scroll-padding-top:95px;scroll-padding-bottom:16px}
  .ac-progress{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px}
  .ac-offer .ac-dismiss{padding:5px}
 }
+
+/* The weekly goal and the project direction share the existing project card. */
+.workspace-tools{margin:24px 12px 6px;font-size:.73rem;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sidebar .nav-more{margin-top:10px}
+.sidebar .nav-button{min-height:44px}
+.research-week,.project-card{min-width:0;overflow-wrap:anywhere}
+.research-week{margin-bottom:16px}
+.week-project{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 270px;max-width:520px}
+.week-project .meta{flex:none;white-space:nowrap}
+.week-project select{display:block;min-width:0;width:100%;min-height:44px;background:white;color:var(--green);border:1px solid var(--line);border-radius:8px;padding:8px;font-size:.9rem;text-overflow:ellipsis}
+[data-week-schedule] .meta{margin-top:8px}
+.research-week .task-title,.today-side .task-title{text-align:left;justify-content:flex-start}
+.research-direction{margin:0 0 16px;display:grid;gap:7px}
+.research-direction>div{display:grid;grid-template-columns:6.5rem minmax(0,1fr);gap:10px}
+.research-direction dt{color:var(--muted);font-size:.87rem;font-weight:600}
+.research-direction dd{margin:0;line-height:1.55}
+.project-card .panel-head>div:first-child,.project-card .grow,.research-week .grow{min-width:0}
+.project-card .panel-head>.inline{flex-shrink:0}
+.project-card summary,.research-week summary{cursor:pointer}
+.stage-help{margin-top:-6px}
+@media(max-width:600px){
+ .research-direction>div{grid-template-columns:minmax(0,1fr);gap:2px}
+ .week-project{flex-basis:100%}
+ .project-card .list-row,.research-week .list-row{flex-wrap:wrap}
+ .project-card .list-row>.grow,.research-week .list-row>.grow{flex-basis:60%}
+ .project-card .panel-head{flex-wrap:wrap}
+}

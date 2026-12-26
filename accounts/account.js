@@ -92,8 +92,8 @@ async function enterGuest(){
     await new Promise(()=>{});
   });
 }
-const workCollections=['projects','milestones','tasks','reading','notes','drafts','pipeline','meetings','logs'];
-const workLabels={projects:'projects',milestones:'milestones',tasks:'tasks',reading:'references',notes:'notes',drafts:'drafts',pipeline:'pipeline items',meetings:'meetings',logs:'log entries'};
+const workCollections=['events','projects','milestones','tasks','reading','notes','drafts','pipeline','meetings','logs'];
+const workLabels={events:'academic events',projects:'projects',milestones:'milestones',tasks:'tasks',reading:'references',notes:'notes',drafts:'drafts',pipeline:'pipeline items',meetings:'meetings',logs:'log entries'};
 async function fingerprint(raw){
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
   return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
@@ -136,10 +136,40 @@ function mergeGuest(current,source){
   }
   const maps=Object.fromEntries(workCollections.map(key=>[key,new Map(source[key].map(item=>[item.id,crypto.randomUUID()]))]));
   maps.sections=new Map(source.projects.flatMap(project=>(project.sections||[]).map(section=>[section.id,crypto.randomUUID()])));
-  const refs={project:'projects',restartProject:'projects',milestone:'milestones',reviewMilestone:'milestones',section:'sections',paper:'reading',task:'tasks',parent:'tasks',returnTask:'tasks',spawned:'tasks',spawnedFrom:'tasks',draft:'drafts',finishLog:'logs',completion:'logs',cvEntry:'logs',readLog:'logs',recallNote:'notes'};
+  // Removed records are part of the backup too. Allocate their IDs before
+  // reconnecting checklists, tasks, applications and research notes.
+  const nestedGrants=source.events.flatMap(event=>event.removedLinks?.pipeline||[]);
+  const nestedTasks=[...source.events.flatMap(event=>event.removedLinks?.tasks||[]),
+    ...[...source.pipeline,...nestedGrants].flatMap(grant=>grant.removedFunding?.tasks||[])];
+  for(const [key,items] of [['pipeline',nestedGrants],['tasks',nestedTasks]]){
+    for(const item of items){
+      if(!item.id||maps[key].has(item.id))throw Error('Conflicting removed records. The device copy was kept.');
+      maps[key].set(item.id,crypto.randomUUID());
+    }
+  }
+  const refs={outcomeTask:'tasks',sourceOutcome:'logs',stepProject:'projects',project:'projects',restartProject:'projects',milestone:'milestones',reviewMilestone:'milestones',section:'sections',paper:'reading',task:'tasks',parent:'tasks',returnTask:'tasks',spawned:'tasks',spawnedFrom:'tasks',draft:'drafts',finishLog:'logs',completion:'logs',cvEntry:'logs',readLog:'logs',recallNote:'notes'};
+  const offsets={pipeline:current.pipeline.length,tasks:current.tasks.length};
   const remap=item=>{
     const copy={...item};
     for(const [field,key] of Object.entries(refs)) if(copy[field]) copy[field]=maps[key].get(copy[field])||'';
+    if(copy.academicId)copy.academicId=maps.events.get(copy.academicId)||maps.pipeline.get(copy.academicId)||'';
+    if(copy.submission)copy.submission=maps.pipeline.get(copy.submission)||'';
+    for(const key of ['projects','reading']){
+      if(Array.isArray(copy[key]))copy[key]=copy[key].map(id=>maps[key].get(id)).filter(Boolean);
+    }
+    if(Array.isArray(copy.steps))copy.steps=copy.steps.map(step=>typeof step==='object'&&step?remap(step):step);
+    if(Array.isArray(copy.allocations))copy.allocations=copy.allocations.map(a=>({...a,event:maps.events.get(a.event)||''}));
+    for(const field of ['removedLinks','removedFunding']){
+      if(!copy[field])continue;
+      const bundle={...copy[field]};
+      for(const key of ['pipeline','tasks']){
+        if(!Array.isArray(bundle[key]))continue;
+        bundle[key]=bundle[key].map(row=>({...remap(row),id:maps[key].get(row.id)}));
+        const positions=key+'Positions';
+        if(Array.isArray(bundle[positions]))bundle[positions]=bundle[positions].map(n=>n+offsets[key]);
+      }
+      copy[field]=bundle;
+    }
     // A guest pilot is imported as ordinary work; no active mode or timer is carried over.
     delete copy.pilotId;
     delete copy.pilotStep;

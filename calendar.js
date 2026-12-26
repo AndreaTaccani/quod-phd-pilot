@@ -328,10 +328,11 @@ function calendarView(){
       (events.length?events.map(calendarItemRow).join(''):empty('Nothing scheduled'))+'</section>';
   }).join('');
   const imported=calendar.imports.at(-1);
-  return heading('Calendar',displayDate(start,{month:'long',day:'numeric'})+' – '+displayDate(shift(end,-1),{month:'long',day:'numeric',year:'numeric'}),
+  return heading('Plan',displayDate(start,{month:'long',day:'numeric'})+' – '+displayDate(shift(end,-1),{month:'long',day:'numeric',year:'numeric'}),
     '<div class="inline wrap-inline">'+button('Import calendar','calendar-import','','secondary','calendar')+button('Export Quod calendar','calendar-export-all','','ghost','download')+'</div>')+
     '<div class="calendar-toolbar"><div class="inline wrap-inline">'+button('Previous','calendar-shift',String(-span),'secondary')+button('Today','calendar-today','','ghost')+button('Next','calendar-shift',String(span),'secondary')+'</div>'+
     '<div class="filters" aria-label="Calendar view">'+[['week','Week'],['agenda','Agenda']].map(([key,label])=>'<button type="button" class="chip-button'+(calendarMode===key?' selected':'')+'" aria-pressed="'+(calendarMode===key)+'" data-action="calendar-mode" data-value="'+key+'">'+label+'</button>').join('')+'</div></div>'+
+    researchWeekPanel()+
     (imported?'<p class="meta calendar-import-status">'+e(imported.name)+' · imported through '+e(displayDate(imported.through,{month:'short',day:'numeric',year:'numeric'}))+'. Import again to refresh changes.</p>':'')+
     '<div class="calendar-'+calendarMode+'">'+(contents||empty('No events in this period.'))+'</div>'+
     '<div class="section-gap">'+panel('Plan around your calendar',txt('Imported events stay in your calendar. Review their effect on your research time before changing a budget.','muted')+

@@ -163,6 +163,15 @@ try{
     state.reading.push({id:'guest-reference',title:'Guest reference',stage:'Synthesized',reviewMilestone:'guest-milestone',recallNote:'guest-note',readLog:'guest-log'});
     state.notes.push({id:'guest-note',title:'A useful argument',body:'The argument is local.',paper:'guest-reference',milestone:'guest-milestone'});
     state.logs.push({id:'guest-log',title:'Guest reference',kind:'Reading',paper:'guest-reference',date:today(),created:Date.now()});
+    state.settings.researchStage='mid';
+    state.projects[0].weeklyObjectives={'2030-01-07':'Test the base case'};
+    state.tasks[0].sourceOutcome='obstruction';
+    state.logs.push({id:'obstruction',title:'Failed induction',kind:'Learning',researchOutcome:'Obstruction',project:'paper',outcomeTask:'guest-task',date:today()});
+    state.events.push({id:'academic',title:'Conference',status:'Registered',projects:['paper'],reading:['guest-reference']},
+      {id:'hidden',title:'Other event',status:'Declined',removedLinks:{tasks:[],tasksPositions:[],pipelinePositions:[0],
+        pipeline:[{id:'support',kind:'Grant',title:'Bursary',status:'Closed',allocations:[{event:'hidden'}],steps:[{task:'hidden-task'}],
+          removedFunding:{status:'Identified',tasksPositions:[0],tasks:[{id:'hidden-task',title:'Request support',academicId:'support'}]}}]}});
+    state.pipeline.push({id:'funding',title:'Travel',kind:'Grant',allocations:[{event:'academic'}],steps:[{task:'guest-task',stepProject:'paper'}]});
     state.support.captures.push({id:'guest-idea',title:'A new idea',date:today(),created:Date.now(),archived:true,task:'guest-task'});
     if(state.calendar) state.calendar.events.push({id:'guest-event',uid:'guest-event-uid',title:'Guest seminar',start:Date.now()+3600000,end:Date.now()+7200000,allDay:false,source:'import'});
     commit();
@@ -223,6 +232,21 @@ try{
   await guestPage.waitForFunction(()=>localStorage.getItem('quod.guest.v1')===null);
   const imported=JSON.parse(rows.get(newOwner).document);
   assert.equal(imported.projects[0].title,'Guest paper');
+  assert.equal(imported.settings.researchStage,'mid');
+  assert.equal(imported.projects[0].weeklyObjectives['2030-01-07'],'Test the base case');
+  assert.equal(imported.tasks[0].sourceOutcome,imported.logs[1].id);
+  assert.equal(imported.logs[1].outcomeTask,imported.tasks[0].id);
+  assert.equal(imported.logs[1].project,imported.projects[0].id);
+  assert.equal(imported.events[0].status,'Registered');
+  assert.equal(imported.events[0].projects[0],imported.projects[0].id);
+  assert.equal(imported.events[0].reading[0],imported.reading[0].id);
+  assert.equal(imported.pipeline[0].allocations[0].event,imported.events[0].id);
+  assert.equal(imported.pipeline[0].steps[0].task,imported.tasks[0].id);
+  assert.equal(imported.pipeline[0].steps[0].stepProject,imported.projects[0].id);
+  const hidden=imported.events[1].removedLinks.pipeline[0];
+  assert.equal(hidden.allocations[0].event,imported.events[1].id);
+  assert.equal(hidden.removedFunding.tasks[0].academicId,hidden.id);
+  assert.equal(hidden.steps[0].task,hidden.removedFunding.tasks[0].id);
   assert.equal(imported.tasks[0].project,imported.projects[0].id);
   assert.equal(imported.tasks[0].section,imported.projects[0].sections[0].id);
   assert.equal(imported.projects[0].sections[0].project,imported.projects[0].id);

@@ -23,7 +23,7 @@ const pages = [
   ['RESEARCH',[['programma','Programma','compass'],['reading','Library','book'],['pipeline','Academic pipeline','columns'],['advisor','Advisor meetings','people'],['log','Progress','journal']]],
   ['SUPPORT',[['room','Co-working room','people'],['wellbeing','Wellbeing','leaf'],['settings','Settings & export','settings']]]
 ];
-const pageNames = Object.fromEntries(pages.flatMap(group => group[1].map(([key,label]) => [key,label])));
+const pageNames = {...Object.fromEntries(pages.flatMap(group => group[1].map(([key,label]) => [key,label]))),projects:'Research',calendar:'Plan',log:'Review'};
 const icons = {
   star:'<path d="M12 2.8l2.8 6 6.6.9-4.8 4.7 1.2 6.6-5.8-3.1L6.2 21l1.2-6.6-4.8-4.7 6.6-.9Z"/>',
   folder:'<path d="M2.5 6a2 2 0 012-2H10l2 3h7a2 2 0 012 2v9a2 2 0 01-2 2H4.5a2 2 0 01-2-2Z"/>',
@@ -99,6 +99,61 @@ const minutesLabel = minutes => minutes >= 60 ? Math.floor(minutes/60)+'h'+(minu
 const collectionItems = collection => collection==='projectSections'?state.projects.flatMap(project=>arr(project.sections)):state[collection];
 const find = (collection,key) => collectionItems(collection).find(item=>item.id===key);
 function focusDefaults() { return {preset:25, breakPreset:5, soundEnabled:true, sessionPreset:0, mode:'focus', taskId:'', freeLabel:'', status:'idle', remaining:1500, elapsed:0, anchor:0, end:0}; }
+// A preset suggests work only when requested. It never schedules a task or changes a budget.
+const researchStages={
+  masters:{label:'Research Master’s',focus:'Map the literature and narrow the thesis question',minutes:30,
+    question:'Which gap could this thesis address?',week:'Compare two approaches to the same question',
+    steps:['Read the central argument of one paper','Write a comparison with a second source','Prepare one question for my supervisor']},
+  early:{label:'Early PhD',focus:'Test a question on a small example',minutes:35,
+    question:'Which assumption is essential?',week:'Work through one example and identify the missing step',
+    steps:['Read the definition and reconstruct an example','Test the simplest nontrivial case','Write down the first obstruction for my advisor']},
+  mid:{label:'Mid PhD',focus:'Resolve one obstacle in the main argument',minutes:50,
+    question:'Which step remains unproved or untested?',week:'Verify one claim or isolate a counterexample',
+    steps:['State the claim with its exact assumptions','Test the weakest assumption','Write up the result and its limitations']},
+  final:{label:'Final PhD',focus:'Bring one chapter to a reviewable draft',minutes:60,
+    question:'What must be justified before submission?',week:'Send one revised section for feedback',
+    steps:['Outline the remaining gaps in a chapter','Revise the most important section','Check references and prepare the draft for review']},
+  postdoc:{label:'Postdoc',focus:'Develop an independent research proposal',minutes:50,
+    question:'Which result would support the next proposal?',week:'Draft the central argument and check feasibility',
+    steps:['State the independent contribution','Test the proposed method on one case','Draft a short proposal for feedback']},
+  researcher:{label:'Researcher',focus:'Coordinate a result across collaborators',minutes:45,
+    question:'Which dependency is holding up the project?',week:'Resolve one dependency and agree on the next handoff',
+    steps:['Review open questions across the project','Verify a shared result','Prepare a decision for the next group meeting']}
+};
+const stageFor=key=>Object.hasOwn(researchStages,key)?researchStages[key]:null;
+const currentStage=()=>stageFor(state.settings.researchStage);
+function stageHelp(key){
+  const stage=stageFor(key);
+  return stage?stage.week+'. Suggested block · '+stage.minutes+' min. You can change the duration.':'Optional. Tailor project starters and weekly planning suggestions. Existing work and hours stay unchanged.';
+}
+function stageSettings(){
+  const key=state.settings.researchStage||'';
+  return select('Research stage','researchStage',[['','No preset'],...Object.entries(researchStages).map(([k,s])=>[k,s.label])],key)+
+    '<p class="meta stage-help" id="stageHelp" aria-live="polite">'+e(stageHelp(key))+'</p>';
+}
+function projectDirectionFields(item){
+  const stage=currentStage();
+  const starter=stage&&!item.id?'<details class="details-options"><summary>Suggested first steps · '+e(stage.label)+'</summary>'+
+    txt('Choose any steps to add to All tasks without scheduling them.')+
+    stage.steps.map((title,i)=>tick('starter'+i,title,false)).join('')+'</details>':'';
+  return area('Long-term objective','outcome',item.outcome,'A paper, a chapter or a tested method',false,2)+
+    field('Research question','researchQuestion',item.researchQuestion,{maxLength:500,placeholder:stage?.question||'What do you want to find out?'})+
+    field('Monthly focus','monthFocus',item.monthFocus,{maxLength:300,placeholder:stage?.focus||'What would move the project forward this month?'})+starter;
+}
+function addSelectedSteps(project,data){
+  const stage=currentStage();
+  if(!stage)return;
+  stage.steps.forEach((title,i)=>{
+    if(!data['starter'+i])return;
+    delete project['starter'+i];
+    state.tasks.push({id:id(),title,project:project.id,status:'Next',role:'Research',planKind:title.startsWith('Read ')?'reading':'deep',
+      minutes:stage.minutes,planDate:'',lastTouched:today(),created:Date.now(),updated:Date.now()});
+  });
+}
+document.addEventListener('change',ev=>{
+  if(ev.target.name==='researchStage'&&$('#stageHelp'))$('#stageHelp').textContent=stageHelp(ev.target.value);
+});
+
 function blank() {
   return {version:1,tasks:[],projects:[],milestones:[],reading:[],notes:[],pipeline:[],events:[],meetings:[],logs:[],drafts:[],rest:[],settings:{name:'',goal:750,shutdown:'17:00',weekends:true,captureShortcut:true,...shieldDefaults()},focus:focusDefaults(),support:supportDefaults(),workHours:loadWorkHours(),calendar:loadCalendar(),sample:false};
 }
@@ -171,7 +226,7 @@ function validated(data) {
   const config=data.settings||{};
   const focus={...focusDefaults(),...data.focus};
   if(!['idle','running','paused'].includes(focus.status)||!['focus','break'].includes(focus.mode)||!Number.isFinite(focus.remaining)||!Number.isFinite(focus.end)) Object.assign(focus,focusDefaults());
-  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,captureShortcut:config.captureShortcut!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
+  return {...blank(),...Object.fromEntries(collections.map(key=>[key,records[key]])),tasks:migrateTasks(data.tasks),rest:data.rest.filter(validDay),sample:data.sample===true,settings:{...config,...(Object.hasOwn(config,'researchStage')&&!stageFor(config.researchStage)?{researchStage:''}:{}),name:String(config.name||'').slice(0,80),goal:num(config.goal),shutdown:validTime(config.shutdown)?config.shutdown:'17:00',weekends:config.weekends!==false,captureShortcut:config.captureShortcut!==false,shield:config.shield===true,shieldWeekends:config.shieldWeekends!==false,resume:validTime(config.resume)?config.resume:'08:30'},focus,support:loadSupport(data.support),workHours:loadWorkHours(data.workHours),calendar:loadCalendar(data.calendar)};
 }
 let stored=true,loadError=false,storageRaw=null,storageIssue='',starterOnly=false;
 function loadState(){
@@ -239,13 +294,13 @@ function notify(message,undo) {
   toastHandle=setTimeout(()=>{toast.hidden=true;},undo?9000:4600);
 }
 function nav() {
-  const primary=[['today','Today','sun'],['projects','Projects','columns'],['reading','Library','book'],['calendar','Calendar','calendar'],['log','Progress','journal']];
-  const selected=active==='pipeline'?'':primarySection(active);
+  const primary=[['today','Today','sun'],['projects','Research','columns'],['calendar','Plan','calendar'],['log','Review','journal']];
+  const selected=['pipeline','reading'].includes(active)?'':primarySection(active);
   const it=active==='programma';
-  const labels={today:'Oggi',projects:'Progetti',reading:'Biblioteca',calendar:'Calendario',log:'Progressi',focus:'Concentrazione',room:'Studio condiviso',wellbeing:'Benessere'};
+  const labels={today:'Oggi',projects:'Ricerca',reading:'Biblioteca',calendar:'Piano',log:'Revisione',focus:'Concentrazione',room:'Studio condiviso',wellbeing:'Benessere'};
   return '<aside id="workspace-menu" class="sidebar" aria-label="Workspace menu"><button class="brand" type="button" data-action="page" data-value="today"><span class="brand-mark">'+glyph('brand',true)+'</span><span><span class="brand-name">Quod</span><span class="brand-sub">'+(it?'Spazio di ricerca':'Room for your research')+'</span></span></button><nav aria-label="Main navigation">'+
     primary.map(([key,name,icon])=>'<button type="button" class="nav-button'+(selected===key?' active':'')+'" data-action="page" data-value="'+key+'"'+(active===key?' aria-current="page"':selected===key?' aria-current="location"':'')+'>'+glyph(icon)+e(it?labels[key]:name)+'</button>').join('')+
-    '</nav>'+Programma.navigation()+button(it?'Eventi e fondi':'Academic pipeline','page','pipeline','nav-button'+(active==='pipeline'?' active':''),'columns')+'<details class="nav-more"><summary>'+(it?'Altri strumenti':'More tools')+'</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(it?labels[key]:name,'page',key,'nav-button',icon)).join('')+'</details>'+
+    '</nav><div class="workspace-tools">'+(it?'Strumenti':'Tools')+'</div>'+Programma.navigation()+button(it?'Biblioteca':'Library','page','reading','nav-button'+(active==='reading'?' active':''),'book')+button(it?'Eventi e fondi':'Academic pipeline','page','pipeline','nav-button'+(active==='pipeline'?' active':''),'columns')+'<details class="nav-more"><summary>'+(it?'Altri strumenti':'More tools')+'</summary>'+[['focus','Focus & writing','timer'],['room','Co-working room','people'],['wellbeing','Wellbeing','leaf']].map(([key,name,icon])=>button(it?labels[key]:name,'page',key,'nav-button',icon)).join('')+'</details>'+
     '<div class="sidebar-settings">'+button(it?'Impostazioni ed export':'Settings & export','page','settings','nav-button','settings')+'</div>'+
     '<div class="sidebar-bottom"><span class="status-dot'+(stored?'':' warn')+'"></span><span>'+(it?(stored?'Salvato sul dispositivo':'Crea una copia di sicurezza'):stored?(window.quodAccount&&!window.quodAccount.guest?'Private account':'Saved on this device'):'Changes need a backup')+'</span></div></aside>';
 }
@@ -323,18 +378,18 @@ function dash() {
     '<div class="inline wrap-inline compact">'+button(activeTimer?'Open timer':'Start working',activeTimer?'show-timer':'start-planned',next.id,'primary','play')+
     button('Make it easier to start','friction',next.id,'ghost')+'</div></section>':'';
   const open=tasks.filter(t=>t.status!=='Done'), done=tasks.filter(t=>t.status==='Done');
-  return '<header class="page-head day-heading"><div><p class="eyebrow">Today</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button('Calendar','page','calendar','secondary','calendar')+'</header>'+
+  return '<header class="page-head day-heading"><div><p class="eyebrow">Today</p><h1 tabindex="-1"><time datetime="'+today()+'">'+e(date)+'</time></h1></div>'+button('Plan','page','calendar','secondary','calendar')+'</header>'+
     academic.todayLine()+'<div class="today-layout"><div class="today-main stack">'+(first?quickTaskPanel():nextCard+quickTaskPanel(true))+
     (!first?panel('Your day',open.length?open.map(t=>taskRow(t)).join(''):empty('Nothing planned for today. Add a task or choose from your saved work.'),{action:button('Suggest my day','suggest-day','','secondary','spark')}):'')+
     (done.length?'<details class="completed-today"><summary>'+done.length+' completed today</summary>'+done.map(t=>taskRow(t)).join('')+'</details>':'')+
     smartSuggestionsPanel()+resumeWorkPanel()+
     '<div class="today-links">'+button('All tasks','page','tasks','ghost','map')+button('Projects','page','projects','ghost','columns')+button('Close day','shutdown','','ghost','moon')+'</div></div>'+
     '<aside class="today-side stack">'+panel('Research time','<div class="budget-top"><div class="budget-remaining"><span class="meta">Remaining planned work</span><strong data-research-remaining>'+e(workDuration(Math.ceil(commitment.reservedMinutes)))+'</strong></div>'+button('Adjust budget','work-day',today(),'ghost')+'</div>'+
-      '<p class="meta">Daily budget: '+e(workDuration(budget))+'</p>'+
-      '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Research time against budget" aria-valuetext="'+e(researchPlanSummary(tasks,budget))+'"></progress>'+txt(researchPlanSummary(tasks,budget),'meta')+
+      weekSummaryLine()+
+      '<progress class="budget-progress'+(over?' over':'')+'" max="100" value="'+ratio+'" aria-label="Research time against budget" aria-valuetext="'+e(researchPlanSummary(tasks,budget))+'"></progress>'+txt(researchPlanSummary(tasks,budget,today(),true),'meta')+
       txt(rest?'Marked as a rest day. You can still add work if you choose.':workBudgetExplanation(today()),'meta compact')+
       (over?txt('Your budget is a target, not a limit. You can keep this plan, add more work, or move tasks to another day.','meta compact'):'')+
-      (!first?button('Suggest my day','suggest-day','','ghost','spark'):'')+
+      (first?button('Plan the week','weekly-current','','ghost','calendar'):'')+
       '<details class="compact"><summary>Working hours</summary>'+button('Teaching & work hours','work-hours','','ghost')+'</details>')+
     (activeTimer||!first?'<div id="today-timer">'+timerPanel()+'</div>':'')+todayCalendarPanel()+
     (state.logs.length?finishFeed():'')+'</aside></div>';
@@ -521,14 +576,15 @@ function stats(items) {
   return '<div class="stats">'+[[blocks,'Focus blocks finished'],[actions,'Actions completed'],[milestones,'Milestones and chapters finished']].map(([n,label])=>'<div class="stat"><strong>'+e(n)+'</strong><span>'+e(label)+'</span></div>').join('')+'</div>';
 }
 function logView() {
-  const items=state.logs.filter(x=>logFilter==='All entries'||(logFilter==='CV'&&cvKinds.includes(x.kind))||(logFilter==='Learning & setbacks'&&['Learning','Negative result','Reflection'].includes(x.kind))||(logFilter==='Effort'&&num(x.minutes)>0)).sort(recentOrder);
-  return heading('Progress','Your work, findings and achievements.',button('Add log entry','new','logs','primary','plus'))+
+  const items=state.logs.filter(x=>logFilter==='All entries'||(logFilter==='Outcomes'&&x.researchOutcome)||(logFilter==='CV'&&cvKinds.includes(x.kind))||(logFilter==='Learning & setbacks'&&['Learning','Negative result','Reflection'].includes(x.kind))||(logFilter==='Effort'&&num(x.minutes)>0)).sort(recentOrder);
+  return heading('Review','',button('Add log entry','new','logs','secondary','plus'))+
+    outcomePanel()+
     stats(state.logs.filter(item=>thisWeek(item.date)))+
-    filters(['All entries','Effort','Learning & setbacks','CV'],logFilter,'log-filter')+
-    panel(logFilter==='CV'?'Academic CV':'Progress history',items.map(item=>listRow(item.title,'<div class="task-meta">'+badge(item.kind,item.kind==='Negative result'?'wait':'')+
+    filters(['All entries','Outcomes','Effort','Learning & setbacks','CV'],logFilter,'log-filter')+
+    panel(logFilter==='CV'?'Academic CV':'Progress history',items.map(item=>listRow(item.title,'<div class="task-meta">'+badge(item.researchOutcome||item.kind,item.kind==='Negative result'||(item.researchOutcome==='Obstruction'&&!item.outcomeResolved)?'wait':'')+
       '<time class="meta">'+e(displayDate(item.date,{month:'short',day:'numeric',year:'numeric'}))+'</time>'+
       (item.minutes?'<span class="meta">'+e(minutesLabel(item.minutes))+'</span>':'')+(item.words?'<span class="meta">'+e(item.words)+' words</span>':'')+(item.private?badge('Private','neutral'):'')+
-      '</div>'+txt(item.details,'format small')+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button('Plan next block','resume-project',item.id,'ghost','calendar'):''),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
+      '</div>'+txt(item.details,'format small')+outcomeLogDetail(item)+(item.restartNote?txt('Next step · '+item.restartNote,'format small')+external('Open source',item.restartUrl)+button('Plan next block','resume-project',item.id,'ghost','calendar'):''),edit('logs',item))).join('')||empty(logFilter==='CV'?'Log a talk, paper acceptance, guest lecture, award, or CV item to build your CV.':'Add an effort, learning, or result entry.'),{action:logFilter==='CV'?button('Export CV','cv-export','','secondary','download'):''});
 }
 function focusView() {
   const words=state.logs.filter(item=>item.kind==='Writing');
@@ -567,7 +623,7 @@ function wellbeingView() {
 function settingsView() {
   return heading('Settings & export','Adjust your defaults and take a copy of your workspace with you.')+
     '<div class="grid grid-even">'+panel('Workspace preferences','<form class="form-grid" data-form="settings">'+
-    field('Your name','name',state.settings.name,{placeholder:'Optional',maxLength:80})+
+    field('Your name','name',state.settings.name,{placeholder:'Optional',maxLength:80})+stageSettings()+
     '<div class="form-pair">'+field('Weekly word goal','goal',state.settings.goal,{type:'number',min:0,max:1000000})+field('Daily shutdown time','shutdown',state.settings.shutdown,{type:'time',required:true})+'</div>'+
     tick('weekends','Treat weekends as rest days for writing and work hours',state.settings.weekends)+
     tick('captureShortcut','Enable C as a keyboard shortcut to add a task',state.settings.captureShortcut!==false)+
@@ -734,6 +790,7 @@ const fieldNames={tasks:['task','Task'],projects:['project','Project'],projectSe
 const milestonePurposePrompt=project=>project?'How will this milestone move the project forward?':'Connect this milestone to the purpose of the thesis.';
 const prepDefault='42 | Request recommendation letters\n21 | Draft the narrative and budget\n7 | Ask a colleague to review the application';
 function editDialog(collection,key='',preset={},isDraft=false) {
+  if(collection==='logs'&&key&&find('logs',key)?.researchOutcome)return outcomeEditor(key);
   if(collection==='events'||(collection==='pipeline'&&key&&isGrant(find(collection,key))))return academic.edit(collection,key);
   if(!fieldNames[collection]) return;
   const existing=key?find(collection,key):null;
@@ -754,7 +811,7 @@ function editDialog(collection,key='',preset={},isDraft=false) {
     area('Next action or notes','details',item.details,'Open the draft and outline three claims')+'</div></details>'+
     (preset.fromCapture?'<input type="hidden" name="fromCapture" value="'+e(preset.fromCapture)+'">':'')+'</div></details>';
   if(collection==='projects') fields+=select('Status','status',milestoneStages,item.status||'Planned')+
-    area('What do you want this project to produce?','outcome',item.outcome,'A preprint, a chapter draft, or a validated method');
+    projectDirectionFields(item);
   if(collection==='projectSections') fields+='<input type="hidden" name="project" value="'+e(item.project)+'">';
   if(collection==='milestones') fields+=
     pair(field('Target date','date',item.date,{type:'date'}),select('Status','status',milestoneStages,item.status||'Planned'))+
@@ -1036,6 +1093,7 @@ function saveRecord(formElement,data) {
     }
     setTaskStatus(item,item.status,current?.status,false);
   }
+  if(collection==='projects'&&!current)addSelectedSteps(item,data);
   if(collection==='milestones')recordMilestone(item,current);
   if(collection==='reading'){
     if(item.url&&!safeUrl(item.url)) throw Error('Enter an HTTP or HTTPS link.');
@@ -1112,6 +1170,7 @@ function digest(period='') {
     ...week.filter(l=>['Milestone done','Chapter cleared'].includes(l.kind)).map(l=>'- '+l.kind+' · '+l.title),
     ...(words?['- Wrote '+words.toLocaleString()+' words.']:[]),
     ...reads.map(r=>'- Synthesized '+r.title),
+    ...outcomeDigest(week),
     ...(pending.length?['','Waiting on',...pending.map(t=>'- '+t.title+(t.waiting?' · '+t.waiting:''))]:[]),
     ...(meeting?.questions?['','Questions for our next meeting',meeting.questions]:[]),'','Best,',state.settings.name].join('\n');
   dialog('Weekly progress digest','<div class="form-grid">'+txt('Review this draft before sharing. Edit the text or copy it into an email.','muted')+
@@ -1142,7 +1201,7 @@ function markdownExport() {
   const sections=[['Projects','projects'],['Project sections','projectSections'],['Roadmap','milestones'],['Tasks','tasks'],['Reading queue','reading'],['Linked notes','notes'],['Events','events'],['Academic pipeline','pipeline'],['Advisor meetings','meetings'],['Research log','logs'],['Drafts','drafts'],['Quick captures','captures']];
   const titleMap={project:'projects',section:'projectSections',milestone:'milestones',task:'tasks',paper:'reading',draft:'drafts'};
   const labels={details:'Notes',doneDate:'Completed',rest:'Rest',url:'URL',doi:'DOI'};
-  const ignored=new Set(['removedLinks','removedFunding','verification','id','title','sections','created','updated','completion','spawned','spawnedFrom','readLog','cvEntry','bib','zotero','extracted','progress','next','cue']);
+  const ignored=new Set(['weeklyObjectives','removedLinks','removedFunding','verification','id','title','sections','created','updated','completion','spawned','spawnedFrom','readLog','cvEntry','bib','zotero','extracted','progress','next','cue']);
   const lines=['# Quod workspace','', 'Exported '+today(), '', 'Weekly word goal · '+state.settings.goal,
     'Shutdown · '+state.settings.shutdown, 'Writing rest days · '+state.rest.join(', '), ''];
   for(const [title,collection] of sections) {
@@ -1150,6 +1209,9 @@ function markdownExport() {
     for(const item of (collection==='captures'?state.support.captures:collectionItems(collection))){
       lines.push('### '+markdownLine(item.title),'');
       if(item.removedFunding||item.removedLinks)lines.push('Removed from active planning.', '');
+      if(collection==='projects'&&item.weeklyObjectives){
+        for(const [date,goal] of Object.entries(item.weeklyObjectives).sort())lines.push('**Week of '+markdownLine(date)+'**','',markdownLine(goal),'');
+      }
       if(collection==='projects'&&item.verification) lines.push(Programma.markdown(item));
       for(const [key,value] of Object.entries(item)) {
         if(ignored.has(key)||value===''||value===undefined||value===null||value===false||value===0) continue;
@@ -1441,6 +1503,8 @@ function readForm(element) {
 }
 async function handleSubmit(target) {
   const method=target.dataset.form;
+  if(method==='research-outcome')return saveOutcome(target);
+  if(method==='research-week')return saveWeekly(target);
   if(method==='academic') return academic.save(target);
   const data=readForm(target);
   if(target._submitIntent) data.intent=target._submitIntent;
@@ -1461,7 +1525,7 @@ async function handleSubmit(target) {
   if(method==='work-hours'||method==='work-day') return saveWorkHours(method,target,data);
   if(method==='settings'){
     if(data.shield==='on'&&data.shutdown===data.resume) throw Error('Choose different shield and resume times.');
-    state.settings={name:data.name,goal:num(data.goal),shutdown:data.shutdown,weekends:data.weekends==='on',captureShortcut:data.captureShortcut==='on',shield:data.shield==='on',resume:data.resume,shieldWeekends:data.shieldWeekends==='on'};
+    state.settings={...state.settings,researchStage:stageFor(data.researchStage)?data.researchStage:'',name:data.name,goal:num(data.goal),shutdown:data.shutdown,weekends:data.weekends==='on',captureShortcut:data.captureShortcut==='on',shield:data.shield==='on',resume:data.resume,shieldWeekends:data.shieldWeekends==='on'};
     if(shieldOn()) leaveRoom(false);
     return commit('Preferences saved.');
   }
@@ -1608,6 +1672,8 @@ function quick() {
 }
 const actions={
   ...academic.actions,
+  ...outcomeActions,
+  ...weeklyActions,
   ...Programma.actions,
   ...quodActions,
   ...supportActions,
