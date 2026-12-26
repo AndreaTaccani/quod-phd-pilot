@@ -42,11 +42,24 @@ const server=createServer(async(req,res)=>{
       codes.set(body.email,{code:randomUUID(),challenge:body.code_challenge});
       return json({...authUser(body.email,record),identities:[{id:record.id,provider:'email'}]});
     }
+    if(url.pathname==='/auth/v1/recover'){
+      assert.ok(body.code_challenge);
+      assert.equal(url.searchParams.get('redirect_to'),origin+'/app');
+      if(users.has(body.email)) codes.set(body.email,{code:randomUUID(),challenge:body.code_challenge});
+      return json({});
+    }
     if(url.pathname==='/auth/v1/otp'){
       requests.otp++;
       assert.ok(body.code_challenge);
       if(!users.has(body.email)) users.set(body.email,{id:randomUUID(),password:'test-password',confirmed:true});
       codes.set(body.email,{code:randomUUID(),challenge:body.code_challenge});return json({});
+    }
+    if(url.pathname==='/auth/v1/verify'){
+      const record=users.get(body.email);
+      if(!record||!codes.has(body.email)||body.token!=='12345678'||!['signup','recovery','email'].includes(body.type))return json({msg:'Bad code'},403);
+      record.confirmed=true;
+      codes.delete(body.email);
+      return json(sessionFor(body.email,record));
     }
     if(url.pathname==='/auth/v1/token'){
       if(url.searchParams.get('grant_type')==='password'){
@@ -66,6 +79,10 @@ const server=createServer(async(req,res)=>{
       const user=identities.get(req.headers.authorization?.replace(/^Bearer /,''));
       if(!user) return json({},401);
       const record=users.get(user.email);
+      if(url.pathname==='/auth/v1/user' && req.method==='PUT'){
+        if(!body.password||body.password.length<8)return json({msg:'Weak password'},422);
+        record.password=body.password;
+      }
       if(url.pathname==='/auth/v1/user') return json(authUser(user.email,record));
       if(url.pathname==='/auth/v1/factors'){
         const id=randomUUID();
@@ -423,6 +440,54 @@ try{
   await immediatePage.locator('#verify-login input').fill('123456');
   await immediatePage.locator('#verify-login button[type=submit]').click();
   await immediatePage.locator('#account-menu').waitFor();
+  for(const type of ['signup','recovery','email']){
+    const byCode=await browser.newPage();
+    byCode.setDefaultTimeout(7500);
+    byCode.on('pageerror',e=>errors.push(e.message));
+    await byCode.goto(origin+'/app?signin=1');
+    await byCode.getByLabel('Email address').fill('code@example.test');
+    if(type==='signup'){
+      await byCode.locator('#toggle-signup').click();
+      await byCode.locator('#email-form input[name=password]').fill('fixture-code-test');
+    }
+    await byCode.locator(type==='signup'?'#email-submit':type==='recovery'?'#forgot-password':'#email-link').click();
+    await byCode.locator('#email-code input').fill('11111111');
+    await byCode.locator('#email-code button[type=submit]').click();
+    await byCode.getByText(/could not be verified/).waitFor();
+    await byCode.locator('#email-code input').fill('12345678');
+    await byCode.locator('#email-code button[type=submit]').click();
+    await byCode.locator('#account-menu').waitFor();
+    if(type==='recovery')await byCode.locator('#set-password input').waitFor();
+    else assert.equal(await byCode.locator('#account-dialog').isVisible(),false);
+    await byCode.close();
+  }
+  // Recovery must not skip the authenticator, alter a workspace or reuse a link.
+  const recovered=await browser.newPage();
+  recovered.setDefaultTimeout(7500);
+  recovered.on('pageerror',e=>errors.push(e.message));
+  await recovered.goto(origin+'/app?signin=1');
+  const account='immediate@example.test',previous=rows.get(users.get(account).id)?.document;
+  await recovered.getByLabel('Email address').fill(account);
+  await recovered.locator('#forgot-password').click();
+  await recovered.getByText(/matching account/).waitFor();
+  const link=origin+'/app?code='+codes.get(account).code;
+  await recovered.goto(link);
+  await recovered.locator('#verify-login input').fill('123456');
+  assert.equal(await recovered.locator('#account-dialog').isVisible(),false);
+  await recovered.locator('#verify-login button[type=submit]').click();
+  await recovered.locator('#set-password input').fill('replaced-for-fixture');
+  assert.equal(recovered.url(),origin+'/app');
+  await recovered.locator('#set-password button').click();
+  await recovered.getByText(/Password saved/).waitFor();
+  assert.equal(users.get(account).password,'replaced-for-fixture');
+  assert.equal(rows.get(users.get(account).id)?.document,previous);
+  await recovered.locator('#delete-account summary').click();
+  assert.match(await recovered.locator('#delete-account a').first().getAttribute('href'),/^mailto:privacy@usequod.com/);
+  const replay=await browser.newPage();
+  await replay.goto(link);
+  await replay.getByText(/link could not be opened/).waitFor({timeout:5000});
+  assert.equal(await replay.locator('#account-menu').isVisible(),false);
+  console.log('Recovery passed, including MFA, expired link handling, new password, and non-destructive deletion request.');
   assert.deepEqual(errors,[]);
   console.log('Local auth fixture passed: guest persistence, explicit additive transfer with linked records, password signup/confirmation, immediate signup, duplicate accounts, validation/errors, existing workspace preservation, email links, backup import, cross-device saves, offline reload, conflict recovery, and account isolation. Real email delivery and production authentication were not exercised.');
 }finally{await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}

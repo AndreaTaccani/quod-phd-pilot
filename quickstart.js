@@ -34,7 +34,7 @@ function quickTaskForm({compact=false,preset={}}={}) {
     pair(field('Due date (optional)','quickDue','',{type:'date'}),
       field('Planned start time (optional)','quickStart','',{type:'time'}));
   return '<form class="quick-task-form" data-form="quick-task" data-preset="'+e(JSON.stringify(preset))+'">'+
-    field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section tomorrow for 30 minutes',describedBy:previewId})+
+    field(compact?'Add to your day':'What will you work on?','idea',preset.title||'',{required:true,maxLength:1000,placeholder:'Read one section for 30 min',describedBy:previewId})+
     '<div class="quick-preview" id="'+e(previewId)+'" data-quick-preview aria-live="polite" aria-atomic="true">Today · 30 min · Research</div>'+
     '<p class="budget-notice" data-quick-budget role="status" hidden></p>'+
     '<details class="details-options quick-options"><summary>Adjust details</summary><div class="form-grid">'+details+'</div></details>'+
@@ -43,7 +43,9 @@ function quickTaskForm({compact=false,preset={}}={}) {
     '<button class="btn ghost" type="submit" value="later">Save for later</button></div></form>';
 }
 function quickTaskPanel(compact=false) {
-  return '<section class="panel quick-entry'+(compact?' compact-entry':'')+'">'+(!compact?'<h2>Start with one thing.</h2><p class="muted">A task is enough. Everything else can wait.</p>':'')+quickTaskForm({compact})+'</section>';
+  const welcome=compact?'':'<h2>Start with one thing.</h2><p class="muted">Name a small step. Include a day or duration and check the plan below.</p>'+
+    '<button type="button" class="chip-button" data-action="try-task">Try an example</button>';
+  return '<section class="panel quick-entry'+(compact?' compact-entry':'')+'">'+welcome+quickTaskForm({compact})+'</section>';
 }
 function quickTaskDialog(preset={}) {
   if(viewMode!=='normal') return captureDialog();
@@ -301,6 +303,16 @@ async function quickstartSubmit(method,target,data) {
   return false;
 }
 const quickstartActions={
+  'try-task':()=>{
+    const input=document.querySelector('.quick-entry input[name="idea"]');
+    if(!input)return;
+    if(!input.value){
+      input.value='Draft the first paragraph for 25 minutes';
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+      input.select();
+    }
+    input.focus();
+  },
   'quick-task':()=>quickTaskDialog(),
   'quick-capture':()=>quickTaskDialog(),
   'show-timer':()=>document.getElementById('today-timer')?.scrollIntoView({block:'center',behavior:'smooth'}),

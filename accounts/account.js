@@ -16,11 +16,49 @@ const query=new URLSearchParams(location.search);
 const demo=query.get('demo')==='1';
 const guestKey='quod.guest.v1';
 const authIntent=query.has('code')||query.get('signin')==='1'||query.has('error')||/access_token=|error=|type=recovery/.test(location.hash);
-let noteFailure;
+let noteFailure, recoveryOwner;
+const codeForm=el('email-code');
+let pendingEmail;
+function offerCode(email,type){
+  pendingEmail={email,type};
+  codeForm.reset();
+  codeForm.hidden=false;
+  codeForm.elements.token.focus();
+}
+function clearCode(){
+  pendingEmail=undefined;
+  codeForm.hidden=true;
+  codeForm.reset();
+}
+el('cancel-code').onclick=()=>{clearCode();setAuthMode(false);};
+form.elements.email.oninput=clearCode;
+codeForm.onsubmit=async event=>{
+  event.preventDefault();
+  if(!pendingEmail||codeForm.querySelector('button').disabled)return;
+  const {email,type}=pendingEmail;
+  const buttons=[...codeForm.querySelectorAll('button'),...form.querySelectorAll('button')];
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    const {data,error}=await client.auth.verifyOtp({email,type,token:codeForm.elements.token.value.trim()});
+    if(error||!data?.session)throw Error();
+    if(type==='recovery')sessionStorage.setItem('quod.recovered',data.session.user.id);
+    location.reload();
+  }catch{
+    message.textContent='That code could not be verified. Check your connection or request a fresh email.';
+    codeForm.reset();
+  }finally{buttons.forEach(b=>b.disabled=false);}
+};
+function clearAuthReturn(){
+  const url=new URL(location.href);
+  for(const key of ['signin','code','error','error_description','error_code']) url.searchParams.delete(key);
+  if(/access_token=|error=|type=recovery/.test(url.hash)) url.hash='';
+  history.replaceState(null,'',url);
+}
 let owner, sync, timer, signingOut=false, guest=false, workspaceLoaded=false;
 let guestSnapshot=null, guestTransferPending=null;
 
 function showGate(title,message,showForm=false,retry=false){
+  clearCode();
   gate.hidden=false;
   document.querySelector('.skip')?.setAttribute('href','#account-gate');
   el('workspace').hidden=true;
@@ -53,10 +91,12 @@ async function loadWorkspace(){
     }
     workspaceLoaded=true;
   }
+  const wasGate=!gate.hidden;
   gate.hidden=true;
   document.querySelector('.skip')?.setAttribute('href','#main');
   el('workspace').hidden=false;
   bar.hidden=demo;
+  if(wasGate)window.scrollTo(0,0);
 }
 function mountStatus(){
   const footer=el('workspace').querySelector('.sidebar-bottom');
@@ -68,8 +108,8 @@ function setAccountMode(isGuest){
   el('account-title').textContent=isGuest?'Your workspace on this device':'Your account';
   el('account-email').hidden=isGuest;
   el('guest-account-actions').hidden=!isGuest;
-  for(const id of ['account-password','sync-now','sign-out']) el(id).hidden=isGuest;
-  el('account-menu').textContent=isGuest?'Save across devices':'Account';
+  for(const id of ['account-password','sync-now','sign-out','delete-account']) el(id).hidden=isGuest;
+  el('account-menu').textContent=isGuest?'Sign in & settings':'Account';
 }
 function openSignIn(){
   if(menu.open) menu.close();
@@ -81,11 +121,9 @@ function openSignIn(){
 window.quodOpenSignIn=openSignIn;
 window.quodOpenAccount=()=>menu.showModal();
 async function enterGuest(){
+  clearCode();
   sessionStorage.removeItem('quod.signin');
-  const url=new URL(location.href);
-  for(const key of ['signin','code','error','error_description','error_code']) url.searchParams.delete(key);
-  if(/access_token=|error=|type=recovery/.test(url.hash)) url.hash='';
-  history.replaceState(null,'',url);
+  clearAuthReturn();
   if(workspaceLoaded && guest){form.reset();return loadWorkspace()}
   const open=async()=>{
     setAccountMode(true);
@@ -332,7 +370,12 @@ async function enter(session){
     installHistory(sync,menu);
     installFactors(client.auth,menu);
     await reviewGuest();
-    if(guestSnapshot&&sessionStorage.getItem('quod.reviewGuest')) menu.showModal();
+    if(recoveryOwner===owner){
+      el('account-password').open=true;
+      el('password-status').textContent='Choose a new password with at least eight characters.';
+      menu.showModal();
+      el('set-password').elements.password.focus();
+    }else if(guestSnapshot&&sessionStorage.getItem('quod.reviewGuest')) menu.showModal();
     sessionStorage.removeItem('quod.reviewGuest');
     if(sync.local && !sync.conflict && window.quodDeviceSaved()&&await sync.hasLocalEdits())sync.sync();
     let lastCheck=Date.now();
@@ -355,14 +398,21 @@ async function start(){
   // The SDK exchanges the emailed PKCE code before resolving session initialization.
   if(error || !data.session){
     if(!error&&!authIntent&&!sessionStorage.getItem('quod.signin')) return enterGuest();
-    showGate('Sign in to Quod',error?'Your link could not be opened. Request a fresh link in this browser.':'Open your saved workspace.',true);
+    const failed=error||query.has('code')||query.has('error')||/error=/.test(location.hash);
+    if(failed)clearAuthReturn();
+    showGate('Sign in to Quod',failed?'Your link could not be opened. Request a fresh link in this browser.':'Open your saved workspace.',true);
     return;
   }
+  if(authIntent)clearAuthReturn();
+  if(sessionStorage.getItem('quod.recovered')===data.session.user.id)recoveryOwner=data.session.user.id;
+  sessionStorage.removeItem('quod.recovered');
   await verifyLogin(client.auth,data.session,showGate);
   await enter(data.session);
 }
 client.auth.onAuthStateChange((event,session)=>{
   if(demo||signingOut) return;
+  // Only an authenticated recovery event on this return page may open the editor.
+  if(event==='PASSWORD_RECOVERY' && session && query.has('code')) recoveryOwner=session.user.id;
   if(owner && (!session || session.user.id!==owner)) invalidate();
   else if(!owner && (guest||!form.hidden) && session && event==='SIGNED_IN') location.reload();
 });
@@ -371,12 +421,14 @@ const message=el('gate-message');
 const password=form.elements.password;
 let creatingAccount=false;
 function setAuthMode(create){
+  clearCode();
   creatingAccount=create;
   el('gate-heading').textContent=creatingAccount?'Create your Quod account':'Sign in to Quod';
   message.textContent=creatingAccount?'Choose a password with at least eight characters.':'Open your saved workspace.';
   el('email-submit').textContent=creatingAccount?'Create account':'Sign in with email';
   el('toggle-signup').textContent=creatingAccount?'Back to sign in':'Create account';
   el('email-link').hidden=creatingAccount;
+  el('forgot-password').hidden=creatingAccount;
   password.autocomplete=creatingAccount?'new-password':'current-password';
   password.minLength=creatingAccount?8:0;
   password.value='';
@@ -385,23 +437,34 @@ function setAuthMode(create){
 el('toggle-signup').onclick=()=>setAuthMode(!creatingAccount);
 form.addEventListener('submit',async event=>{
   event.preventDefault();
-  const mode=event.submitter?.value==='link'?'link':creatingAccount?'signup':'signin';
+  const mode=creatingAccount?'signup':event.submitter?.value||'signin';
   const email=form.elements.email.value.trim();
-  if(mode!=='link' && !password.value){password.focus();message.textContent='Enter your password.';return;}
+  if((mode==='signin'||mode==='signup') && !password.value){password.focus();message.textContent='Enter your password.';return;}
   if(mode==='signup' && password.value.length<8){message.textContent='Choose a password with at least eight characters.';return;}
+  clearCode();
   const buttons=Array.from(form.querySelectorAll('button'));
   buttons.forEach(button=>button.disabled=true);
   try{
     const protection=guard.options();
-    if(mode==='link'){
+    if(mode==='recover'){
+      const {error}=await client.auth.resetPasswordForEmail(email,{...protection,redirectTo});
+      if(error) throw error;
+      password.value='';
+      offerCode(email,'recovery');
+      message.textContent='If there’s a matching account, open the reset email in this browser to choose a new password.';
+    }else if(mode==='link'){
       const {error}=await client.auth.signInWithOtp({email,options:{...protection,emailRedirectTo:redirectTo}});
       if(error) throw error;
+      offerCode(email,'email');
       message.textContent='Check your inbox and open the sign-in link in this browser.';
     }else if(mode==='signup'){
       const {data,error}=await client.auth.signUp({email,password:password.value,options:{...protection,emailRedirectTo:redirectTo}});
       if(error) throw error;
       if(data.session) location.reload();
-      else message.textContent='Check your inbox to confirm your account. If you already have an account, sign in.';
+      else {
+        offerCode(email,'signup');
+        message.textContent='Check your inbox to confirm your account. If you already have an account, sign in.';
+      }
     }else{
       const {error}=await client.auth.signInWithPassword({email,password:password.value,options:protection});
       if(error) throw error;
@@ -494,6 +557,25 @@ el('sign-out').onclick=async event=>{
   }catch{if(signedOut){invalidate();return}signingOut=false;sync.closed=false;status('Could not sign out. Try again when connected.');}
   finally{btn.disabled=false;}
 };
-if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+const installButton=el('install-app'),offlineState=el('offline-state');
+let installPrompt;
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  installPrompt=event;
+  installButton.hidden=false;
+});
+installButton.onclick=async()=>{
+  if(!installPrompt)return;
+  const prompt=installPrompt;
+  installPrompt=null;
+  installButton.hidden=true;
+  try{await prompt.prompt();await prompt.userChoice;}catch{/* Manual steps remain visible. */}
+};
+window.addEventListener('appinstalled',()=>{installPrompt=null;installButton.hidden=true;});
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
+    offlineState.textContent='Quod is cached on this device. Sign-in and cloud sync need a connection.';
+  }).catch(()=>{offlineState.textContent='Offline setup failed. Reconnect and reload Quod.';});
+}else offlineState.textContent='Offline setup is unavailable in this browser.';
 window.addEventListener('pageshow',event=>{if(event.persisted&&!demo) location.reload();});
 start().catch(()=>showGate('Couldn’t open your workspace','Connect to the internet and try again. Quod keeps saved work on this device.',false,true));

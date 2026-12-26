@@ -41,3 +41,21 @@
 #factor-qr{display:block;margin:10px auto}
 #account-dialog details{margin:12px 0}
 #account-dialog details summary{cursor:pointer}
+.account-card [hidden],#account-dialog [hidden]{display:none!important}
+.account-card small{display:block;color:#465c52;line-height:1.55}
+.account-card small a{color:inherit;text-decoration:underline}
+.account-card .login-links{justify-content:flex-start;gap:.35rem 1rem}
+.account-card .login-links .btn{padding:.35rem 0;text-decoration:underline;text-underline-offset:.2em}
+.account-body details summary{padding:.4rem 0}
+.account-body details[open] summary{font-weight:600}
+.account-body .btn,.account-card .btn{height:auto;white-space:normal;overflow-wrap:anywhere}
+.account-card,.account-card form,.account-card .field,.account-card input{min-width:0;max-width:100%}
+.account-card input,#set-password input{font-size:1rem}
+.account-body details p{font-size:.92rem}
+@media(max-width:520px){.account-body,.account-card{padding:1.1rem}.account-buttons .btn{width:100%}.account-gate{padding:.85rem}}
+.account-card h1{margin-bottom:.75rem}
+.account-card h1:focus{outline:none}
+.account-card:focus-within .field{min-width:0}
+.account-card a{color:inherit}
+#email-code:not([hidden]){padding-top:1rem;border-top:1px solid #dfe6de}
+@media(max-width:690px){.quick-task-form .field input{font-size:1rem}.quick-task-form{scroll-margin-top:72px}}

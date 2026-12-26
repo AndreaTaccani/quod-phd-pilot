@@ -13,7 +13,7 @@ if ((!localTest && endpoint.protocol!=='https:') || endpoint.username || endpoin
 }
 const files=new Map();
 const read=name=>fs.readFile(path.join(root,name),'utf8');
-for(const name of ['app.html','programma.css','programma.js','events.js','app.js','app.css','productivity.js','calendar.js','calendar.css','quickstart.js','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
+for(const name of ['app.html','programma.css','programma.js','events.js','app.js','app.css','productivity.js','calendar.js','calendar.css','quickstart.js','quod.js','planning.js','workflows.js','recovery.js','research.html','research.css','feedback.html','privacy.html','pilot-feedback.js','welcome.css','landing.css','index.html','welcome.html','forest.jpg','icon.png','icon-512.png','manifest.webmanifest']) {
   files.set(name,await fs.readFile(path.join(root,name)));
 }
 const templates=await read('accounts/shell.html');
@@ -37,17 +37,17 @@ for(const name of scripts)files.delete(name);
 const turnstile=process.env.TURNSTILE_SITE_KEY||'';
 if(turnstile&&!/^[a-zA-Z0-9_-]{10,100}$/.test(turnstile))throw Error('Invalid public Turnstile site key.');
 files.set('account-config.js','window.quodConfig='+JSON.stringify({url:endpoint.origin,key,scripts:[bundleName],turnstile})+';');
-for(const name of ['index.html','welcome.html']){
-  files.set(name,files.get(name).toString()
-    .replace('Quod saves your plan, notes, and research log in your browser.', 'Start on this device. Sign in whenever you want to save your workspace to a private account and use it on another device.')
-    .replace('</footer>', '<a href="./privacy">Privacy policy</a></footer>')
-    .replace('Workspace data stays in your browser','Start without an account · Optional cloud saving'));
-}
+// Serve clean Pages routes without changing the existing installed application ID.
+files.set('manifest.webmanifest',files.get('manifest.webmanifest').toString().replace('./app.html','./app'));
+// Only the published provider notice uses the address. No build logs or repository copies.
+const address=(process.env.QUOD_PROVIDER_ADDRESS||'').trim();
+const publicAddress=address.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/\r?\n/g,'<br>');
+files.set('privacy.html',files.get('privacy.html').toString().replace('<!-- provider-address -->',()=>publicAddress?'<br><span id="service-address">'+publicAddress+'</span>':''));
 const hash=createHash('sha256');
 for(const data of files.values()) hash.update(data);
 const release=hash.digest('hex').slice(0,16);
 const cacheKey='quod-account-shell-'+release;
-const secondary=new Set(['welcome.html','research.html','research.css','feedback.html','pilot-feedback.js','privacy.html','forest.jpg']);
+const secondary=new Set(['welcome.html','research.html','research.css','feedback.html','pilot-feedback.js','forest.jpg']);
 const precache=['./',...Array.from(files.keys()).filter(name=>!secondary.has(name)).map(name=>'./'+name)];
 // Public application assets only. Never cache authentication or database responses.
 files.set('sw.js',`const cacheKey=${JSON.stringify(cacheKey)};
@@ -59,7 +59,7 @@ self.addEventListener('fetch',e=>{
   const url=new URL(e.request.url);
   if(e.request.method!=='GET'||url.origin!==location.origin) return;
   // Pages serves HTML on extensionless URLs after redirecting the .html route.
-  const pagePath=e.request.mode==='navigate' && /\\/(app|welcome|feedback|research)$/.test(url.pathname)?url.pathname+'.html':url.pathname;
+  const pagePath=e.request.mode==='navigate' && /\\/(app|welcome|feedback|research|privacy)$/.test(url.pathname)?url.pathname+'.html':url.pathname;
   const clean=new URL(pagePath,url.origin).href;
   const deferred=optional.some(p=>new URL(p,self.registration.scope).href===clean);
   if(!deferred&&!paths.some(p=>new URL(p,self.registration.scope).href===clean))return;

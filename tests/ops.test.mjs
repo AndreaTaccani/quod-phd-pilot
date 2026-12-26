@@ -113,5 +113,16 @@ test('Restricted collector, weekly retention, recovery encryption, backup delive
  await db.exec(`insert into net._http_response values (3,200,'{"app":"quod-phd-pilot"}'),(4,200,'wrong');select quod_ops.collect()`);
  const results=await get('select kind,ok from quod_ops.requests order by id');
  assert.deepEqual(results.map(x=>x.ok),[false,true,true,false]);
+ // Rehearse erasure on synthetic accounts only. Protect all rows belonging to b.
+ await db.exec('set role authenticated');
+ await as(b);await get('select public.quod_save_workspace($1,0,$2)',[b,example]);
+ await get("select public.quod_signal('open')");
+ await db.exec('reset role');
+ assert.ok((await get('select * from public.quod_workspace_versions where owner_id=$1',[a])).length);
+ assert.ok((await get('select * from quod_ops.weeks where actor=$1',[a])).length);
+ await get('delete from auth.users where id=$1',[a]);
+ assert.deepEqual(await get('select * from public.quod_workspace_versions where owner_id=$1',[a]),[]);
+ assert.deepEqual(await get('select owner_id,document from public.quod_workspaces'),[{owner_id:b,document:example}]);
+ assert.deepEqual(await get('select actor from quod_ops.weeks'),[{actor:b}]);
  }finally{await db.close()}
 });
