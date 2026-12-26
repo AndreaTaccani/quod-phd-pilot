@@ -70,7 +70,9 @@ function control(k,label,values){
  return '<select aria-label="'+e(label)+'" data-ac="'+k+'">'+options([['',label],...[...new Set(values.filter(Boolean))].sort()],filter[k])+'</select>';
 }
 function view(){
- const events=state.events,gs=grants(),fund=tab==='Funding',pub=tab==='Publications';
+ const removed=tab==='Events'&&mode==='Removed';
+ const gs=grants(),fund=tab==='Funding',pub=tab==='Publications';
+ const events=fund?state.events:state.events.filter(x=>removed?x.status==='Declined':x.status!=='Declined');
  const all=[...events,...gs,...state.pipeline.filter(x=>!isGrant(x))];
  const ds=dates(),related=x=>isGrant(x)?events.filter(y=>links(x).some(l=>l.event===y.id)):[];
  const years=x=>[x.start,x.end,x.date,x.review,...arr(x.dates).map(d=>d.date),...ds.filter(d=>d.item===x).map(d=>d.date)].filter(Boolean).map(d=>d.slice(0,4));
@@ -106,7 +108,8 @@ function view(){
  panel('Upcoming events',meetings.filter(x=>x.start>=today()&&x.status!=='Cancelled').slice(0,5).map(x=>listRow(x.title,note(pretty(x.start)+' · '+(x.location||'')),button('View','acEdit',key(x)))).join('')||empty('Add an event to plan a trip.'))+'</div></div>';
  }
  if(fund)return start+panel('Applications',table(['Application','Stage','Events','Requested','Awarded','Next date'],list.sort((a,b)=>a.status.localeCompare(b.status)).map(g=>[open(g)+url(g.url)+status(g)+(prepEntries(g).length?button('Prep steps','grant-checklist',g.id,'ghost'):''),badge(g.status),e(related(g).map(x=>x.title).join(', ')||'—'),visibleMoney(g.requested),visibleMoney(g.awarded),pretty(next(g)?.date)])));
- const modes=filters(['Table','Calendar','Deadlines','Priority'],mode,'acMode');
+ const modes=filters(['Table','Calendar','Deadlines','Priority','Removed'],mode,'acMode');
+ if(removed)return start+modes+panel('Removed · '+list.length,meetings.map(x=>listRow(x.title,note([pretty(x.start),x.location].filter(Boolean).join(' · ')),button('Restore','acRestore',x.id))).join('')||empty('No removed events match this view.'));
  if(mode==='Deadlines')return start+modes+panel('Event and funding deadlines',dateRows(active.filter(d=>events.includes(d.item)||related(d.item).some(x=>list.includes(x))).concat(ds.filter(d=>isGrant(d.item)&&!active.includes(d)&&related(d.item).some(x=>list.includes(x)))).sort(dateOrder)));
  if(mode==='Calendar'){
  const groups=new Map();
@@ -116,7 +119,7 @@ function view(){
  if(mode==='Priority')meetings.sort((a,b)=>a.priority.localeCompare(b.priority));
  return start+modes+panel('Events · '+list.length,table(['Event','Dates','Priority','Participation','Funding','Next action'],meetings.map(x=>{
  const d=next(x);
- return [open(x)+note([x.location,x.country].filter(Boolean).join(', '))+url(x.url),pretty(x.start)+(x.end?note(pretty(x.end)):''),badge(x.priority,x.priority==='A'?'':'neutral'),e(x.status),e(coverage(x)),d?e(d.title)+note(pretty(d.date)):e(x.nextAction||'—')];
+ return [open(x)+note([x.location,x.country].filter(Boolean).join(', '))+url(x.url),pretty(x.start)+(x.end?note(pretty(x.end)):''),badge(x.priority,x.priority==='A'?'':'neutral'),e(x.status)+'<div>'+button('Not interested','acDismiss',x.id,'ghost')+'</div>',e(coverage(x)),d?e(d.title)+note(pretty(d.date)):e(x.nextAction||'—')];
  })));
 }
 const templates={
@@ -178,6 +181,8 @@ function save(f){
   if(el.closest('[data-row]')||['paste','template','planAll'].includes(el.name)||/^(reading|projects)-/.test(el.name))continue;
   item[el.name]=el.type==='checkbox'?el.checked:data[el.name];
  }
+ if(!g&&item.status==='Declined'&&x.status!=='Declined')item.previousParticipation=x.status||'Interested';
+ if(!g&&item.status!=='Declined')delete item.previousParticipation;
  if(!item.title)throw Error('Enter a title.');
  if(item.end&&!item.start)throw Error('Choose a start date first.');
  if(item.start&&item.end&&item.end<item.start)throw Error('End date precedes start.');
@@ -230,7 +235,7 @@ async function scan(u){
 let scans=new Map();
 function monitor(){
  for(const x of [...state.events,...grants()]){
-  if(!x.watch||!x.url||scans.has(x.url))continue;
+  if(inactive(x)||!x.watch||!x.url||scans.has(x.url))continue;
   scans.set(x.url,'Checking…');
   scan(x.url).then(s=>scans.set(x.url,s||'No dates found')).catch(()=>scans.set(x.url,'Check manually')).finally(()=>{
    if(!modal.open&&document.querySelector('[data-action="acTab"]'))render();
@@ -248,10 +253,31 @@ function result(s){
 }
 const actions={
  acEdit:v=>edit(...split(v)),
- acTab:v=>{tab=v;filter={};render()},
+ acTab:v=>{tab=v;if(mode==='Removed')mode='Table';filter={};render()},
+ acDismiss:v=>{
+  const x=find('events',v);
+  if(!x||x.status==='Declined')return;
+  confirm('Remove from events?',x.title+' will move to Removed. You can restore it later. This does not cancel registration or change funding applications and tasks.','acDismissConfirm',v,'Remove');
+ },
+ acDismissConfirm:v=>{
+  const x=find('events',v);
+  closeDialog();
+  if(!x||x.status==='Declined')return;
+  x.previousParticipation=x.status||'Interested';
+  x.status='Declined';x.updated=Date.now();
+  commit('Moved to Events → Removed.');
+ },
+ acRestore:v=>{
+  const x=find('events',v);
+  if(!x||x.status!=='Declined')return;
+  x.status=x.previousParticipation||'Interested';
+  delete x.previousParticipation;
+  x.updated=Date.now();
+  commit('Restored to Events.');
+ },
  acHome:()=>{tab='Overview';filter={};go('pipeline')},
  acClear:()=>{filter={};render()},
- acMode:v=>{mode=v;render()},
+ acMode:v=>{if(mode==='Removed'||v==='Removed')filter={};mode=v;render()},
  acOld:v=>{const x=find('pipeline',v);edit('events','',{title:x.title,submission:v,details:x.details})},
  acDate:()=>$('#acDates',modal).insertAdjacentHTML('beforeend',dateLine()),
  acStep:()=>$('#acSteps',modal).insertAdjacentHTML('beforeend',stepLine()),
