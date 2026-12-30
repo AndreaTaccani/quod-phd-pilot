@@ -1,3 +1,4 @@
+import {checkCalendarDay} from './calendar-day.browser.mjs';
 import {checkMeetings} from './meetings.browser.mjs';
 import {checkResearchWeek} from './research-week.browser.mjs';
 import {checkFunding} from './funding.browser.mjs';
@@ -25,6 +26,7 @@ let browser;
 const errors=[];
 try {
   browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  await checkCalendarDay(browser,origin);
   await checkMeetings(browser,origin);
   await checkTimerSound(browser,origin);
   await checkProgramme(browser,origin);

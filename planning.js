@@ -283,7 +283,7 @@ function researchWeekPanel(){
     txt([r.rest?'Rest day':workDuration(r.budget)+' research budget',r.teaching?workDuration(r.teaching)+' teaching':'',
       r.spent?workDuration(Math.round(r.spent))+' recorded':'',r.planned?workDuration(Math.ceil(r.planned))+' planned':'',
       !r.past&&!r.rest?workDuration(r.available)+' available':'',r.over?workDuration(r.over)+' over capacity':''].filter(Boolean).join(' · ')),
-    button('Hours','work-day',r.date,'ghost'))).join('');
+    '<div class="inline wrap-inline">'+button('Open day','calendar-open-day',r.date,'secondary')+button('Hours','work-day',r.date,'ghost')+'</div>')).join('');
   const totals=[sum('spent')+' recorded',sum('planned')+' planned',!past?sum('available')+' available':''].filter(Boolean).join(' · ');
   const warning=rows.filter(r=>r.over).map(r=>workWeekdays[workDayIndex(r.date)]).join(', ');
   const selectProject=project?'<label class="week-project"><span class="meta">Project</span><select id="weeklyProject" aria-label="Choose project">'+

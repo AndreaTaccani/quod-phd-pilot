@@ -32,7 +32,7 @@ Use **Account → Version history** to review and restore earlier cloud saves. T
 
 ## Calendar
 
-Calendar shows planned tasks, meetings, deadlines, and imported `.ics` events in week or agenda view. Import previews events and warnings before saving; repeating an import updates recognized events rather than duplicating them. Imported events constrain suggested time slots. Import alone does not change task dates or research budgets; the available-time review applies a dated budget only when requested.
+Calendar shows planned tasks, meetings, deadlines, and imported `.ics` events in Day, Week and Agenda views. Select a date heading or use the date picker to open a full-width day. Choose an open time to prefill a task, or use Add task for untimed work. Suggest my day previews work for the selected date. Week returns to the week containing that date. Import previews events and warnings before saving; repeating an import updates recognized events rather than duplicating them. Imported events constrain suggested time slots. Import alone does not change task dates or research budgets; the available-time review applies a dated budget only when requested.
 
 The importer handles timed and all-day events, UTC and IANA time zones, daily and weekly recurrence, exclusions, moved instances, and cancellations. Monthly and yearly calendar recurrence are currently unsupported and appear as skipped series in the preview. Quod task recurrence remains a separate feature.
 

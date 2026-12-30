@@ -1923,6 +1923,7 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('change',event=>{
   const target=event.target;
+  if(target.id==='calendar-jump'&&target.validity.valid&&validDay(target.value))return showCalendar(target.value);
   if(target.closest('[data-form="quick-task"]')){
     if(target.name==='quickKind'&&target.value==='Meeting')$('.quick-options',target.form).open=true;
     updateQuickTaskPreview(target.form);
