@@ -38,7 +38,7 @@ function quickTaskForm({compact=false,preset={}}={}) {
   const details=pair(select('When','quickWhen',[['auto','Automatic'],['today','Today'],['tomorrow','Tomorrow'],['later','Keep for later'],['date','Choose a date']],'auto'),
     field('Minutes (optional)','minutes','',{type:'number',min:1,max:720,placeholder:'Automatic'}))+
     '<div data-quick-date hidden>'+field('Work date','quickDate',preset.planDate||today(),{type:'date',min:today()})+'</div>'+
-    pair(field('Planned start time (optional)','quickStart','',{type:'time'}),
+    pair(field('Planned start time (optional)','quickStart',preset.startTime||'',{type:'time'}),
       field('Due date (optional)','quickDue','',{type:'date'}))+
     meetingFields({},true)+
     select('Project','quickProject',[['auto','Suggest from the task'],['','No project'],...refs('projects').slice(1)],'auto');
@@ -56,7 +56,7 @@ function quickTaskPanel(compact=false) {
     '<button type="button" class="chip-button" data-action="try-task">Try an example</button></div>';
   return '<section class="panel quick-entry'+(compact?' compact-entry':'')+'">'+welcome+quickTaskForm({compact})+'</section>';
 }
-function quickTaskDialog(preset={}) {
+function quickTaskDialog(preset=calendarTaskPreset()) {
   if(viewMode!=='normal') return captureDialog();
   dialog('Add task',quickTaskForm({preset}));
   updateQuickTaskPreview($('[data-form="quick-task"]',modal));

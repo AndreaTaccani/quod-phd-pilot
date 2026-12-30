@@ -770,9 +770,7 @@ const supportActions={
   'week-shift':value=>{weekStart=shift(weekStart||startOfWeek(),Number(value));go('today');},
   'week-current':()=>{weekStart=startOfWeek();go('today');},
   'week-add':value=>{
-    const pilot=state.support.pilot;
-    const withinPilot=pilot&&value>=pilot.start&&value<=shift(pilot.start,6);
-    quickTaskDialog({planDate:value,milestone:withinPilot?pilot.milestone:''});
+    calendarActions['calendar-add-task'](value);
   },
   'pilot-week':()=>{if(state.support.pilot){weekStart=state.support.pilot.start;zoom='week';go('today');}},
   'pilot-setup':pilotSetup,
@@ -959,8 +957,7 @@ function weekView(){
       Number(b.primaryDay===day)-Number(a.primaryDay===day)||(a.startTime||'99:99').localeCompare(b.startTime||'99:99'));
     const meeting=state.meetings.filter(m=>m.date===day);
     const weekends=workRestDay(day);
-    return '<section class="panel week-day'+(day===today()?' week-today':'')+'"><div class="panel-head"><div><h2>'+e(displayDate(day,{weekday:'long'}))+'</h2>'+
-      '<time datetime="'+day+'" class="meta">'+e(displayDate(day))+'</time></div>'+
+    return '<section class="panel week-day'+(day===today()?' week-today':'')+'"><div class="panel-head"><h2>'+calendarDateButton(day)+'</h2>'+
       (day>=today()?iconButton('Add action for '+displayDate(day),'plus','week-add',day):'')+'</div>'+
       workWeekSummary(day,tasks,workLogs,workDays)+
       (tasks.length?tasks.map(t=>taskRow(t,false,true)).join(''):empty(weekends?'Rest day':'No work planned'))+
