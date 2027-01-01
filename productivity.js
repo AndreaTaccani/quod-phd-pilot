@@ -70,7 +70,7 @@
     return {...inferred,role:task?.role||inferred.role,planKind:task?.planKind||inferred.planKind};
   }
 
-  function resolveDate(token,today) {
+  function resolveDate(token,today,calendarDay) {
     const value = token.toLowerCase().replace(/^on\s+/,'').replace(/\.$/,'');
     if(value === 'today') return today;
     if(value === 'tomorrow') return shiftDate(today,1);
@@ -80,6 +80,12 @@
     if(!match) return '';
     const index = weekNames.findIndex(name=>name===match[2] || name.slice(0,3)===match[2]);
     if(index < 0) return '';
+    // Bare weekdays refer to the selected Monday–Sunday week. Keep explicit
+    // relative dates and deadlines relative to the actual local day.
+    if(!match[1] && validDate(calendarDay)) {
+      const inWeek=shiftDate(calendarDay,(index+6)%7-(weekday(calendarDay)+6)%7);
+      if(inWeek>=today)return inWeek;
+    }
     let delta = (index-weekday(today)+7)%7;
     // "Next Monday" means the next occurrence after today, not an arbitrary ISO week.
     if(match[1] === 'next' && delta === 0) delta = 7;
@@ -141,7 +147,7 @@
         if(startTime) {warnings.push('More than one start time was written; check the task text.');break;}
         startTime = match.value; record('startTime',startTime,startTime);
       } else if((match=title.match(daySuffix))) {
-        const parsed = resolveDate(match[1],today);
+        const parsed = resolveDate(match[1],today,context.calendarDay);
         if(!parsed || parsed < today) {warnings.push(parsed?'Choose today or a future work date.':'The work date is not a valid date.');break;}
         if(recognized.some(item=>item.field==='planDate')) {warnings.push('More than one work date was written; check the task text.');break;}
         planDate = parsed; record('planDate',planDate,planDate);

@@ -444,3 +444,16 @@ test('a meeting blocks its time once and does not consume research or admin limi
   assert.equal(P.researchCommitment(options).committedMinutes,0);
   assert.equal(result.addedMinutes,60);
 });
+
+test('bare weekdays use the selected planner week while explicit dates retain their meaning',()=>{
+  const selected={today:'2027-01-01',calendarDay:'2027-01-08'};
+  const parse=title=>P.parseTask(title,selected);
+  assert.equal(parse('Check notes Friday').planDate,'2027-01-08');
+  assert.equal(parse('Check notes on Mon at 9 am').planDate,'2027-01-04');
+  assert.equal(parse('Check notes Sunday').planDate,'2027-01-10');
+  assert.equal(parse('Check notes today').planDate,'2027-01-01');
+  assert.equal(parse('Check notes tomorrow').planDate,'2027-01-02');
+  assert.equal(parse('Check notes 2027-01-18').planDate,'2027-01-18');
+  assert.equal(parse('Check notes Friday due Sunday').date,'2027-01-03');
+  assert.equal(P.parseTask('Check notes Monday',{...selected,calendarDay:selected.today}).planDate,'2027-01-04');
+});

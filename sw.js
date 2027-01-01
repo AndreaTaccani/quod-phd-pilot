@@ -1,6 +1,6 @@
 'use strict';
-const cacheName='quod-phd-pilot-shell-v27';
-const files=["./","./index.html","./welcome.html","./app.html","./research.html","./manifest.webmanifest","./app.css?v=17","./quod.js?v=17","./workflows.js?v=27","./planning.js?v=27","./recovery.js?v=17","./events.js?v=1","./app.js?v=27","./programma.css?v=3","./programma.js?v=5","./productivity.js?v=17","./quickstart.js?v=27","./calendar.js?v=27","./calendar.css?v=27","./welcome.css?v=16","./research.css","./pilot-feedback.js?v=16","./forest.jpg","./icon.png","./icon-512.png","./feedback.html"];
+const cacheName='quod-phd-pilot-shell-v28';
+const files=["./","./index.html","./welcome.html","./app.html","./research.html","./manifest.webmanifest","./app.css?v=17","./quod.js?v=17","./workflows.js?v=27","./planning.js?v=27","./recovery.js?v=17","./events.js?v=1","./app.js?v=27","./programma.css?v=3","./programma.js?v=5","./productivity.js?v=28","./quickstart.js?v=28","./calendar.js?v=27","./calendar.css?v=27","./welcome.css?v=16","./research.css","./pilot-feedback.js?v=16","./forest.jpg","./icon.png","./icon-512.png","./feedback.html"];
 self.addEventListener('install',event=>event.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(files.map(url=>new Request(url,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('quod-phd-pilot-shell-')&&key!==cacheName).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{

@@ -63,7 +63,7 @@ function quickTaskDialog(preset=calendarTaskPreset()) {
 }
 function quickTaskCandidate(target,data) {
   const preset=JSON.parse(target.dataset.preset||'{}');
-  const parsed=QuodProductivity.parseTask(data.idea||'',{today:today(),defaultDate:today(),projects:state.projects,tasks:state.tasks,logs:state.logs});
+  const parsed=QuodProductivity.parseTask(data.idea||'',{today:today(),defaultDate:today(),calendarDay:active==='calendar'?preset.planDate:undefined,projects:state.projects,tasks:state.tasks,logs:state.logs});
   const recognized=arr(parsed.recognized);
   const candidate={...preset,...parsed};
   // The project the user opened is stronger evidence than a name in the title.
