@@ -765,6 +765,7 @@ function go(page) {
   render();
   window.scrollTo(0,0);
   $('h1',workspace)?.focus({preventScroll:true});
+  if(page==='calendar')revealCalendarTask();
 }
 function commit(message,replace=false,undo){save(replace);render();if(message&&stored)notify(message,undo);}
 
@@ -1166,6 +1167,9 @@ function saveRecord(formElement,data) {
   } else if(current) state[collection]=state[collection].map(x=>x.id===key?item:x);
   else state[collection].push(item);
   closeDialog();
+  if(collection==='tasks'&&openAction(item)&&(!current||item.planDate!==current.planDate||item.startTime!==current.startTime)){
+    return commitTaskPlan(item,'Task saved.');
+  }
   commit(fieldNames[collection][1]+' saved.');
 }
 function openDecompose(milestone='') {

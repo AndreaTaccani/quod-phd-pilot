@@ -86,7 +86,7 @@ function resetPlanDialog(key) {
     return;
   }
   dialog(t.role==='Meeting'?'Reschedule meeting':'Plan a next action',form('reset-plan',field('Concrete next action','title',t.title,{required:true,placeholder:'Variable X · distribution plot'})+
-    pair(field('Work date','date',t.planDate>=today()?t.planDate:today(),{type:'date',required:true}),field('Start time','startTime',t.startTime||'',{type:'time'}))+
+    pair(field('Work date','date',t.planDate>=today()?t.planDate:calendarTaskPreset().planDate||today(),{type:'date',required:true}),field('Start time','startTime',t.startTime||'',{type:'time'}))+
     (t.role==='Meeting'?'<p class="budget-notice" data-meeting-conflict role="status" hidden></p>':'')+
     pair(select('Block type','planKind',researchBlock(t)?dayKinds:t.role==='Meeting'?[['small','Meeting']]:[dayKinds[1]],taskKind(t)),field('Planned minutes','minutes',t.minutes||45,{type:'number',min:1,max:720,required:true}))+
     (haveGoalPlan(t)?'<details class="details-options"><summary>Goal setup</summary>'+goalFields(t,{open:taskKind(t)==='deep'})+'</details>':goalFields(t,{open:taskKind(t)==='deep'}))+
@@ -664,7 +664,9 @@ async function supportSubmit(method, target, data) {
   if(method==='reset-plan'){
     if(!entry||entry.status==='Done') throw Error('Choose an open task.');
     rescheduleWork(entry,data);
-    closeDialog();commit('Plan saved.');
+    closeDialog();
+    if(openAction(entry))commitTaskPlan(entry,'Plan saved.');
+    else commit('Plan saved.');
   } else if(method==='friction'){
     if(!entry||entry.archivedAt||entry.status==='Done') throw Error('Choose an open task.');
     const date=today();

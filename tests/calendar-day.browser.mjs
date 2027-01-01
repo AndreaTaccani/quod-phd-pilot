@@ -82,6 +82,43 @@ export async function checkCalendarDay(browser,origin){
     assert.equal(notes.startTime,'10:45');
     assert.equal(copy.calendar.events.length,2);
     assert.equal(copy.events[0].title,'Winter school');
+    // The global Add task button must use the visible date, even outside Day.
+    await page.locator('.menu-toggle').click();
+    await page.locator('.sidebar [data-action=page][data-value=calendar]').first().click();
+    await action('calendar-shift','7').click();
+    const add=page.locator('.topbar [data-action=quick-task]');
+    const enter=async(title,intent='add')=>{
+      await modal.locator('[name=idea]').fill(title);
+      await modal.locator('[value='+intent+']').click();
+      await modal.waitFor({state:'hidden'});
+    };
+    await add.click();
+    assert.equal(await modal.locator('[name=quickDate]').inputValue(),'2027-01-06');
+    await enter('Plan next week');
+    const selected=page.locator('.calendar-week .calendar-day').filter({has:action('calendar-open-day','2027-01-06')});
+    await selected.getByText('Plan next week',{exact:true}).waitFor();
+    assert.equal(await page.locator('.calendar-event:focus h3').textContent(),'Plan next week');
+    await action('calendar-mode','agenda').click();
+    await page.keyboard.press('c');
+    assert.equal(await modal.locator('[name=quickDate]').inputValue(),'2027-01-06');
+    await enter('Save these notes','later');
+    const unscheduled=page.locator('.calendar-unscheduled[open]');
+    await unscheduled.getByText('Save these notes',{exact:true}).waitFor();
+    await unscheduled.locator('.list-row').filter({hasText:'Save these notes'}).getByRole('button',{name:'Schedule'}).click();
+    assert.equal(await modal.locator('[name=date]').inputValue(),'2027-01-06');
+    await modal.getByRole('button',{name:'Save plan'}).click();
+    await page.locator('.calendar-agenda').getByText('Save these notes',{exact:true}).waitFor();
+    await action('calendar-mode','day').click();
+    await add.click();
+    await modal.locator('.quick-options summary').first().click();
+    await modal.locator('[name=quickWhen]').selectOption('date');
+    await modal.locator('[name=quickDate]').fill('2027-02-02');
+    await enter('Check the new date');
+    await checkDate('2027-02-02');
+    await single.getByText('Check the new date',{exact:true}).waitFor();
+    await page.reload();
+    await page.waitForFunction(()=>typeof state!=='undefined'&&!checkingRecovery);
+    assert.deepEqual(await page.evaluate(()=>state.tasks.slice(-3).map(t=>t.planDate)),['2027-01-06','2027-01-06','2027-02-02']);
     assert.deepEqual(errors,[]);
     console.log('Day planner passed at 320, 390, 768 and 1440 px, including date navigation, slots, suggestions and reload.');
   }finally{await context.close();}

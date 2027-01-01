@@ -304,8 +304,11 @@ async function quickstartSubmit(method,target,data) {
     if(preset.resumeLog){const log=find('logs',preset.resumeLog);if(log) log.returnTask=task.id;}
     if(modal.open) closeDialog();
     if(data.intent==='start') startPlanned(task.id);
-    else if(task.role==='Meeting')commit(task.planDate?'Meeting added to '+(task.planDate===today()?'today':displayDate(task.planDate))+'.':'Meeting saved in All tasks.');
-    else commit(task.planDate?'Added to '+(task.planDate===today()?'today':displayDate(task.planDate))+'.':'Saved for later in All tasks.');
+    else {
+      const prefix=task.role==='Meeting'?'Meeting added to ':'Added to ';
+      commitTaskPlan(task,task.planDate?prefix+(task.planDate===today()?'today':displayDate(task.planDate))+'.':
+        active==='calendar'?'Saved in Unscheduled.':'Saved for later in All tasks.');
+    }
     return true;
   }
   if(method==='apply-day-plan') {
@@ -324,7 +327,7 @@ async function quickstartSubmit(method,target,data) {
     });
     for(const {task,values} of proposals){Object.assign(task,values);touchTask(task);clearDecision(task);}
     pendingDayPlan=null;
-    closeDialog();commit('Added '+proposals.length+' tasks to '+(day===today()?'today':displayDate(day))+'.');
+    closeDialog();commitTaskPlan(proposals[0].task,'Added '+proposals.length+' tasks to '+(day===today()?'today':displayDate(day))+'.');
     return true;
   }
   if(method==='accept-repeat') {

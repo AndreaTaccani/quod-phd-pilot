@@ -373,7 +373,8 @@ function saveWeekly(target){
   if(task)state.tasks.push(task);
   weeklyProjectId=projectId;
   closeDialog();
-  commit(task?(planDate?'Task scheduled for '+displayDate(planDate)+'.':'Task saved in All tasks.'):'Weekly objective saved.');
+  if(task)commitTaskPlan(task,planDate?'Task scheduled for '+displayDate(planDate)+'.':'Task saved in Unscheduled.');
+  else commit('Weekly objective saved.');
 }
 const weeklyActions={
   'weekly-edit':editWeek,

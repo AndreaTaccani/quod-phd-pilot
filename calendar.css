@@ -63,3 +63,9 @@
   .calendar-single .calendar-event{display:block}
   .calendar-single .calendar-event-time{max-width:none;margin-bottom:6px}
 }
+
+.calendar-unscheduled{margin-bottom:16px;background:var(--paper,#fff)}
+.calendar-unscheduled summary{padding:6px}
+.calendar-unscheduled .list-row{flex-wrap:wrap;border-top:1px solid var(--line);margin-top:6px}
+.calendar-unscheduled .grow{min-width:0;overflow-wrap:anywhere;flex-basis:55%}
+[data-planned-task]:focus{background:var(--sage,#eaf1e9);outline:2px solid var(--green,#315c47);outline-offset:2px;border-radius:6px}

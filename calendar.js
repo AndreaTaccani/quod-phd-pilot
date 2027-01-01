@@ -251,6 +251,7 @@ globalThis.QuodCalendar=(()=>{
       const item={id:'quod-'+collection+'-'+record.id+'-'+identity,uid:'quod-'+collection+'-'+record.id+'-'+identity+'@quod.local',title:record.title,kind,collection,recordId:record.id,source:'quod',busy:false,description:[record.details,minutes&&minutes+' minutes planned'].filter(Boolean).join('\n')};
       if(/^([01]\d|2[0-3]):[0-5]\d$/.test(time)){item.start=stampForDay(date,time,timeZone);item.end=item.start+Math.max(0,Number(minutes)||0)*60000;item.allDay=false;item.busy=item.end>item.start&&['meetings','tasks'].includes(collection);}
       else {item.startDate=date;item.endDate=shiftDay(record.calendarEnd||date,1);item.allDay=true;}
+      if(collection==='tasks'&&identity==='plan')item.plannedTask=record.id;
       items.push(item);
     };
     for(const task of workspace.tasks||[]){
@@ -310,14 +311,17 @@ function calendarAnchor(){
   const start=calendarStart||startOfWeek(),end=shift(start,calendarSpans[calendarMode]);
   return [calendarFocus,today()].find(date=>date>=start&&date<end)||start;
 }
-function showCalendar(date,mode='day'){
+function setCalendarRange(date,mode){
   if(!validDay(date)||!Object.hasOwn(calendarSpans,mode))return;
   const start=mode==='week'?startOfWeek(date):date;
   if(!validDay(start)||!validDay(shift(start,calendarSpans[mode])))return;
   calendarFocus=date;
   calendarStart=start;
   calendarMode=mode;
-  go('calendar');
+  return true;
+}
+function showCalendar(date,mode='day'){
+  if(setCalendarRange(date,mode))go('calendar');
 }
 function calendarDateButton(day){
   const label=displayDate(day,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
@@ -325,9 +329,41 @@ function calendarDateButton(day){
     '<span class="eyebrow">'+e(displayDate(day,{weekday:'long'}))+'</span><time datetime="'+day+'">'+e(displayDate(day))+'</time></button>';
 }
 function calendarTaskPreset(){
-  if(active!=='calendar'||calendarMode!=='day'||calendarStart<today())return {};
-  const pilot=state.support.pilot;
-  return {planDate:calendarStart,...(pilot&&calendarStart>=pilot.start&&calendarStart<=shift(pilot.start,6)?{milestone:pilot.milestone}:{})};
+  if(active!=='calendar')return {};
+  const planDate=calendarAnchor(),pilot=state.support.pilot;
+  if(planDate<today())return {};
+  return {planDate,...(pilot&&planDate>=pilot.start&&planDate<=shift(pilot.start,6)?{milestone:pilot.milestone}:{})};
+}
+// Keep the current view when possible. A deadline is a separate calendar entry.
+let pendingCalendarTask='';
+function commitTaskPlan(task,message){
+  const day=task.planDate;
+  if(validDay(day)){
+    const start=calendarStart||startOfWeek();
+    if(start<=day&&day<shift(start,calendarSpans[calendarMode]))calendarFocus=day;
+    else setCalendarRange(day,calendarMode);
+  }
+  pendingCalendarTask=task.id;
+  commit(message);
+  if(active==='calendar')revealCalendarTask();
+}
+function revealCalendarTask(){
+  if(!pendingCalendarTask)return;
+  const row=Array.from(workspace.querySelectorAll('[data-planned-task]')).find(el=>el.dataset.plannedTask===pendingCalendarTask);
+  pendingCalendarTask='';
+  if(!row)return;
+  const group=row.closest('details');
+  if(group)group.open=true;
+  row.focus({preventScroll:true});
+  row.scrollIntoView({block:'center',inline:'nearest'});
+}
+function calendarUnscheduled(){
+  const tasks=state.tasks.filter(t=>openAction(t)&&!validDay(t.planDate)).reverse();
+  if(!tasks.length)return '';
+  return '<details class="details-options calendar-unscheduled"><summary>Unscheduled ('+tasks.length+')</summary>'+
+    tasks.map(t=>'<div tabindex="-1" data-planned-task="'+e(t.id)+'">'+
+      listRow(t.title,txt([t.role,t.date?'Due '+displayDate(t.date):''].filter(Boolean).join(' · '),'meta'),
+        button('Schedule','reset-plan',t.id,'secondary'))+'</div>').join('')+'</details>';
 }
 // Split the gaps in the workday at hour boundaries. Only offer a start time
 // that the task editor can represent, even on a clock-change day.
@@ -383,7 +419,8 @@ function calendarItemRow(item,day=''){
   const detail=task?[task.role!=='Meeting'?task.role:'',taskProject(task)?.title,item.allDay&&task.planDate===day&&task.minutes?workDuration(task.minutes):''].filter(Boolean):[];
   const action=item.collection==='programma'?iconButton('Modifica '+item.title,'edit','pr-edit',item.recordId):item.source==='quod'?iconButton('Edit '+item.title,'edit','edit',frag(item.collection,item.recordId)):
     iconButton('Remove '+item.title+' from Quod','close','calendar-remove',item.id);
-  return '<article class="calendar-event '+(item.source==='import'?'calendar-imported':'')+'"><p class="calendar-event-time">'+e(calendarTime(item,day))+'</p>'+
+  const plan=item.collection==='tasks'&&item.plannedTask;
+  return '<article '+(plan?'tabindex="-1" data-planned-task="'+e(plan)+'" ':'')+'class="calendar-event '+(item.source==='import'?'calendar-imported':'')+'"><p class="calendar-event-time">'+e(calendarTime(item,day))+'</p>'+
     '<h3>'+e(item.title)+'</h3>'+txt([item.kind||'Calendar event',...detail].join(' · '),'meta')+(item.location?txt(item.location,'meta'):'')+action+'</article>';
 }
 function calendarView(){
@@ -406,7 +443,7 @@ function calendarView(){
     '<div class="calendar-toolbar"><div class="inline wrap-inline">'+button('Previous','calendar-shift',String(-span),'secondary')+button('Today','calendar-today','','ghost')+button('Next','calendar-shift',String(span),'secondary')+'</div>'+
     '<input type="date" aria-label="Open date" id="calendar-jump" value="'+calendarAnchor()+'" min="1000-01-01" max="9999-12-01">'+
     '<div class="filters" aria-label="Calendar view">'+[['day','Day'],['week','Week'],['agenda','Agenda']].map(([key,label])=>'<button type="button" class="chip-button'+(calendarMode===key?' selected':'')+'" aria-pressed="'+(calendarMode===key)+'" data-action="calendar-mode" data-value="'+key+'">'+label+'</button>').join('')+'</div></div>'+
-    researchWeekPanel()+
+    calendarUnscheduled()+researchWeekPanel()+
     (imported?'<p class="meta calendar-import-status">'+e(imported.name)+' · imported through '+e(displayDate(imported.through,{month:'short',day:'numeric',year:'numeric'}))+'. Import again to refresh changes.</p>':'')+
     (single?contents:'<div class="calendar-'+calendarMode+'">'+(contents||empty('No events in this period.'))+'</div>')+
     '<div class="section-gap">'+panel('Plan around your calendar',txt('Imported events stay in your calendar. Review their effect on your research time before changing a budget.','muted')+
