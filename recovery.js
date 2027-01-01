@@ -3,7 +3,7 @@
 let recoveryDb, lastRecoveryRaw, recoveryOptions=[], recoveryAvailable=false;
 let sampleIds;
 function workspaceHasWork(value) {
-  if(value.support.pilot||value.support.captures.length||value.rest.length||value.workHours.target||value.settings.name) return true;
+  if(value.calendar?.events?.length||value.support.pilot||value.support.captures.length||value.rest.length||value.workHours.target||value.settings.name) return true;
   if(!value.sample) return collections.some(key=>value[key].length);
   if(!sampleIds){
     const sample=makeSample();
@@ -65,7 +65,7 @@ async function getRecoveryOptions() {
       if(copy?.raw) found.push({...copy,label});
     }
     try{
-      for(const key of Object.keys(localStorage)){
+      for(const key of window.quodAccount?[]:Object.keys(localStorage)){
         if(!/^fieldnote\.phd\.v1(?:\.pilot\.\d{4}-\d{2}-\d{2})?$/.test(key)) continue;
         const raw=localStorage.getItem(key);
         if(raw) found.push({key,label:key.includes('.pilot.')?'Earlier pilot '+key.slice(-10):'Earlier Quod workspace on this site',raw});
@@ -102,6 +102,9 @@ function workspaceCounts(value) {
 function previewRestore(next,repair=false) {
   const message='This copy has '+workspaceCounts(next)+'. Restoring it will replace the open workspace.'+
     (repair?' Invalid dates or times will be cleared. The original values stay with their records.':'');
+  if(window.quodAccount?.device&&!window.quodAccount.guest&&new TextEncoder().encode(JSON.stringify(next)).length>8000000){
+    notify('This backup exceeds the 8 MB account limit. Your current workspace is unchanged.');return;
+  }
   confirm('Replace this workspace?',message,'restore-confirm','','Restore workspace');
   pendingImport=next;
 }
@@ -109,7 +112,7 @@ async function replaceWorkspace(next,message) {
   if(!next||zoteroBusy) return notify('Finish the current operation before replacing the workspace.');
   const session=dialogSession;
   try{
-    const expected=localStorage.getItem(STORE);
+    const expected=workspaceStore.getItem(STORE);
     if(expected!==storageRaw) return notify('This workspace changed in another tab. Download a backup before reopening Quod.');
     if(staticPilotHost&&!exampleWorkspace){
       let previous=loadError?storageRaw:workspaceHasWork(state)?JSON.stringify(state):null;
@@ -120,10 +123,16 @@ async function replaceWorkspace(next,message) {
       if(previous!==null) await saveRecoveryCopy(loadError?'unreadable':'before-replace',previous);
     }
     if(session!==dialogSession) return;
-    if(localStorage.getItem(STORE)!==expected) return notify('This workspace changed in another tab. Download a backup before reopening Quod.');
+    if(workspaceStore.getItem(STORE)!==expected) return notify('This workspace changed in another tab. Download a backup before reopening Quod.');
+    // Commit the entire replacement before making it visible or eligible for sync.
+    const raw=JSON.stringify(next);
+    if(window.quodAccount?.device){
+      await workspaceStore.replace(raw,expected);
+    }else workspaceStore.setItem(STORE,raw);
+    storageRaw=raw;
     leaveRoom(false);zoom='day';
     state=next;researchLock=state.support.researchLock;
     recoveryAvailable=false;
-    closeDialog();commit(message,true);
-  }catch{notify('Quod couldn’t save a safety copy. Download your existing workspace before trying again.');}
+    closeDialog();commit(message,true);window.quodAccount?.onSave();
+  }catch{notify('Restore failed. Your previous workspace was kept. Download a backup before retrying.');}
 }

@@ -1,0 +1,30 @@
+name: Quod regression checks
+on:
+  pull_request:
+    branches:
+      - feature/cloud-accounts
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies and Chromium
+        id: install
+        run: |
+          npm ci
+          node node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Database and 100 seeded planning scenarios
+        run: npm test
+      - name: Account and workspace browser regressions
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:browser
+      - name: 100 accessibility browser scenarios
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: npm run test:accessibility

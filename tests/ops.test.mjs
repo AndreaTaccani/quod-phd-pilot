@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {PGlite} from '@electric-sql/pglite';
+import {pgcrypto} from '@electric-sql/pglite/contrib/pgcrypto';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {dispatch} from '../supabase/functions/quod-recovery/dispatch.js';
+import {receive} from '../functions/api/quod-snapshot.js';
+import {rehearse} from '../ops/restore.mjs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const sha=value=>createHash('sha256').update(value).digest('hex');
+const a='00000000-0000-4000-8000-000000000001',b='00000000-0000-4000-8000-000000000002';
+const example=JSON.stringify({version:1,tasks:[{id:'one'}],events:[{id:'e',stage:'Registered'}],pipeline:[{removedFunding:{tasks:[]}}],futureExtension:{untouched:true}});
+const row={owner_id:a,revision:33,document:example,saved_at:new Date().toISOString()};
+test('Restore a cold database, retaining history, private rows, monitor and unknown fields',async()=>{
+ const snapshot={format:'quod-recovery-1',accounts:[{id:a,email:'a@example.test'},{id:b,email:'b@example.test'}],workspaces:[row],versions:[{...row,revision:32,captured_at:row.saved_at}],monitor_history:[{changes:[]}],monitor_functions:['a statement that must never execute']};
+ assert.deepEqual(await rehearse(snapshot),{accounts:2,workspaces:1,versions:1,monitor:1});
+ await assert.rejects(rehearse({...snapshot,workspaces:[]}));
+});
+test('Restricted collector, weekly retention, recovery encryption, backup delivery, failed probe and retry',async()=>{
+ const db=new PGlite({extensions:{pgcrypto}});
+ try{
+ const get=async(q,args=[])=> (await db.query(q,args)).rows;
+ await db.exec(`create schema extensions;create extension pgcrypto schema extensions;
+ create role anon;create role authenticated;create role service_role;
+ create schema auth;create table auth.users(id uuid primary key,email text,deleted_at timestamptz);
+ create table auth.mfa_factors(user_id uuid,status text,factor_type text);
+ create function auth.uid() returns uuid language sql stable as $$
+ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+ create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
+ grant usage on schema auth to authenticated;
+ create schema quod_monitor; create table quod_monitor.history(changes jsonb);
+ create function quod_monitor.sources() returns int language sql as $$select 1$$;
+ create schema net; create table net._http_response(id bigint,status_code int,content text);
+ create table net.outbox(id bigserial,url text,headers jsonb,body jsonb);
+ create function net.http_post(url text,body jsonb,headers jsonb,timeout_milliseconds int) returns bigint language sql as $$
+ insert into net.outbox(url,body,headers) values($1,$2,$3) returning id$$;
+ create function net.http_get(url text,timeout_milliseconds int) returns bigint language sql as $$
+ insert into net.outbox(url) values($1) returning id$$;
+ insert into auth.users(id) values ('${a}'),('${b}');`);
+ for(const p of ['supabase/migrations/202611230001_workspace.sql','supabase/migrations/202612260001_workspace_history.sql','ops/access.sql','ops/backup.sql','ops/ticket.sql'])await db.exec(read(p));
+ await get("insert into quod_ops.config(recipient) values(extensions.dearmor($1))",[read('ops/recipient.asc')]);
+ await db.exec('set role anon');
+ await assert.rejects(get('select public.quod_signal(\'open\')'));
+ await assert.rejects(get('select * from quod_ops.config'));
+ await db.exec('reset role;set role authenticated');
+ const as=id=>get("select set_config('request.jwt.claim.sub',$1,false)",[id]);
+ await as(a);
+ await assert.rejects(get('select quod_ops.encrypted_export()'));
+ await assert.rejects(get('select * from quod_ops.retention'));
+ await assert.rejects(get('select public.quod_save_workspace($1,0,$2)',[b,example]));
+ await get('select public.quod_save_workspace($1,0,$2)',[a,example]);
+ await get("select public.quod_patch_workspace($1,1,$2)",[a,JSON.stringify({fields:{extra:1},records:{}})]);
+ await get("select public.quod_signal('open')");await get("select public.quod_signal('sync')");
+ await assert.rejects(get("select public.quod_signal('do not store text')"));
+ await as(b);
+ assert.deepEqual(await get('select * from public.quod_workspaces'),[]);
+ assert.deepEqual(await get('select * from public.quod_workspace_versions'),[]);
+ await get("select public.quod_signal('open')");await get("select public.quod_signal('forget')");
+ await db.exec('reset role');
+ assert.equal((await get('select * from quod_ops.retention'))[0].active_accounts,1);
+ await db.exec("update quod_ops.weeks set week=week-7;set role authenticated");
+ await as(a);await get("select public.quod_signal('open')");
+ await db.exec(`reset role;insert into auth.mfa_factors values('${a}','verified','totp');set role authenticated`);
+ await assert.rejects(get("select public.quod_signal('open')"));
+ await assert.rejects(get("select public.quod_save_workspace($1,2,$2)",[a,example]));
+ await db.exec("reset role; select set_config('request.jwt.claim.sub','',false)");
+ assert.equal((await get('select sum(returned_next_week)::int as num from quod_ops.retention'))[0].num,1);
+ await db.exec('select quod_ops.daily()');
+ const [job]=await get('select * from net.outbox');
+ assert.deepEqual(Object.keys(job.body),['ticket']);
+ assert.equal(job.headers.Authorization,undefined);
+ const ticket=job.body.ticket;
+ const redeem=async t=>(await get('select public.quod_claim_delivery($1) as value',[t]))[0].value;
+ await db.exec('set role authenticated');
+ await assert.rejects(redeem(ticket));
+ await db.exec('reset role;set role anon');
+ await assert.rejects(redeem(ticket));
+ await db.exec('reset role;set role service_role');
+ assert.equal(await redeem('0'.repeat(64)),null);
+ const task=await redeem(ticket);
+ assert.equal(await redeem(ticket),null);
+ await db.exec('reset role');
+ const body=task.body,headers={Authorization:'Bearer '+task.token},url='https://quod-phd-pilot.pages.dev/api/quod-snapshot';
+ assert.equal(sha(Buffer.from(body.payload,'base64')),body.sha256);
+ assert.ok(!JSON.stringify(body).includes('futureExtension'));
+ const stored=[],storage={put:async(...args)=>stored.push(args)},expected=sha(headers.Authorization.slice(7));
+ const post=(payload,auth=headers.Authorization,address=url)=>receive(new Request(address,{method:'POST',headers:{Authorization:auth},body:JSON.stringify(payload)}),storage,expected);
+ assert.equal((await receive(new Request(url),storage,expected)).status,404);
+ assert.equal((await post(body,'Bearer '+'1'.repeat(64))).status,403);
+ assert.equal((await post(body,headers.Authorization,'https://usequod.com/api/quod-snapshot')).status,404);
+ assert.equal((await post({...body,stamp:'1990-01-01'})).status,400);
+ assert.equal((await post({...body,sha256:'bad'})).status,422);
+ assert.equal(stored.length,0);
+ const relay=(trigger,ok=true)=>dispatch(new Request(job.url,{method:'POST',body:JSON.stringify(trigger)}),'server-private',async(target,options)=>{
+   assert.equal(options.redirect,'error');
+   if(target.endsWith('/rpc/quod_claim_delivery')){
+     assert.equal(options.headers.apikey,'server-private');
+     return Response.json(ok?task:null);
+   }
+   assert.equal(target,url);assert.equal(options.headers.apikey,undefined);
+   return receive(new Request(target,options),storage,expected);
+ });
+ assert.equal((await relay({})).status,403);
+ assert.equal((await relay(job.body,false)).status,403);
+ const accepted=await relay(job.body); assert.equal(accepted.status,201);assert.equal(await accepted.text(),body.sha256);
+ assert.equal(stored[0][2].expirationTtl,2592000);assert.equal(sha(stored[0][1]),body.sha256);
+ await db.exec("insert into net._http_response values (1,503,'no');select quod_ops.daily()");
+ assert.equal((await get('select * from net.outbox')).length,2);
+ await redeem((await get('select body from net.outbox where id=2'))[0].body.ticket);
+ await db.exec("insert into net._http_response select id,201,checksum from quod_ops.requests where id=2;select quod_ops.daily();select quod_ops.check_site()");
+ assert.equal((await get('select * from net.outbox')).length,4);
+ await db.exec(`insert into net._http_response values (3,200,'{"app":"quod-phd-pilot"}'),(4,200,'wrong');select quod_ops.collect()`);
+ const results=await get('select kind,ok from quod_ops.requests order by id');
+ assert.deepEqual(results.map(x=>x.ok),[false,true,true,false]);
+ // Rehearse erasure on synthetic accounts only. Protect all rows belonging to b.
+ await db.exec('set role authenticated');
+ await as(b);await get('select public.quod_save_workspace($1,0,$2)',[b,example]);
+ await get("select public.quod_signal('open')");
+ await db.exec('reset role');
+ assert.ok((await get('select * from public.quod_workspace_versions where owner_id=$1',[a])).length);
+ assert.ok((await get('select * from quod_ops.weeks where actor=$1',[a])).length);
+ await get('delete from auth.users where id=$1',[a]);
+ assert.deepEqual(await get('select * from public.quod_workspace_versions where owner_id=$1',[a]),[]);
+ assert.deepEqual(await get('select owner_id,document from public.quod_workspaces'),[{owner_id:b,document:example}]);
+ assert.deepEqual(await get('select actor from quod_ops.weeks'),[{actor:b}]);
+ }finally{await db.close()}
+});
